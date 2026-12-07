@@ -1,0 +1,149 @@
+package com.ttandev.wenttoschool.core
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.ttandev.wenttoschool.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+@Serializable
+data class GitHubRelease(
+    @SerialName("tag_name") val tagName: String = "",
+    val name: String = "",
+    val body: String = "",
+    @SerialName("html_url") val htmlUrl: String = "",
+    val assets: List<GitHubAsset> = emptyList()
+)
+
+@Serializable
+data class GitHubAsset(
+    val name: String = "",
+    @SerialName("browser_download_url") val downloadUrl: String = "",
+    val size: Long = 0L
+)
+
+data class UpdateCheckResult(
+    val currentVersion: String,
+    val latestVersion: String,
+    val hasUpdate: Boolean,
+    val releaseNotes: String,
+    val htmlUrl: String,
+    val apkDownloadUrl: String?
+)
+
+/**
+ * GitHub Release 更新检测 + 安卓端直接下载 APK 并通过 FileProvider 调起系统安装。
+ */
+object GitHubUpdater {
+    const val REPO = "TTanDev/went-to-school-android"
+    private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun checkLatest(): Result<UpdateCheckResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url(LATEST_API)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "WentToSchool-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    if (resp.code == 404) {
+                        return@runCatching UpdateCheckResult(
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            latestVersion = BuildConfig.VERSION_NAME,
+                            hasUpdate = false,
+                            releaseNotes = "当前已是最新版本",
+                            htmlUrl = "https://github.com/$REPO/releases",
+                            apkDownloadUrl = null
+                        )
+                    }
+                    throw IllegalStateException("GitHub 返回 HTTP ${resp.code}")
+                }
+                val release = json.decodeFromString<GitHubRelease>(resp.body?.string().orEmpty())
+                val latest = release.tagName.removePrefix("v").removePrefix("V").trim()
+                val current = BuildConfig.VERSION_NAME
+                val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+                UpdateCheckResult(
+                    currentVersion = current,
+                    latestVersion = latest.ifEmpty { current },
+                    hasUpdate = isNewer(latest, current),
+                    releaseNotes = release.body,
+                    htmlUrl = release.htmlUrl,
+                    apkDownloadUrl = apkAsset?.downloadUrl
+                )
+            }
+        }
+    }
+
+    suspend fun downloadAndInstallApk(
+        context: Context,
+        url: String,
+        version: String,
+        onProgress: (Float) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val outFile = File(dir, "WentToSchool-$version.apk")
+            val req = Request.Builder().url(url).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("下载失败（HTTP ${resp.code}）")
+                val body = resp.body ?: throw IllegalStateException("下载内容为空")
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    outFile.outputStream().use { output ->
+                        val buf = ByteArray(8192)
+                        var downloaded = 0L
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            if (total > 0) {
+                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                    }
+                }
+            }
+            val uri: Uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                outFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    private fun isNewer(remote: String, current: String): Boolean {
+        val r = remote.split(".").mapNotNull { it.toIntOrNull() }
+        val c = current.split(".").mapNotNull { it.toIntOrNull() }
+        val maxLen = maxOf(r.size, c.size)
+        for (i in 0 until maxLen) {
+            val rv = r.getOrElse(i) { 0 }
+            val cv = c.getOrElse(i) { 0 }
+            if (rv != cv) return rv > cv
+        }
+        return false
+    }
+}

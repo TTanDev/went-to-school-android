@@ -1,0 +1,914 @@
+package com.ttandev.wenttoschool.ui.screens
+
+import android.app.DatePickerDialog
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shower
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.ttandev.wenttoschool.BuildConfig
+import com.ttandev.wenttoschool.R
+import com.ttandev.wenttoschool.academic.AcademicStore
+import com.ttandev.wenttoschool.academic.AcademicUiState
+import com.ttandev.wenttoschool.academic.AppAppearance
+import com.ttandev.wenttoschool.core.GitHubUpdater
+import com.ttandev.wenttoschool.core.UpdateCheckResult
+import com.ttandev.wenttoschool.shower.ShowerStore
+import com.ttandev.wenttoschool.shower.ShowerUiState
+import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
+import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
+import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
+import com.ttandev.wenttoschool.ui.theme.IosSwitch
+import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
+import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun MineScreen(
+    academicState: AcademicUiState,
+    showerState: ShowerUiState,
+    onRefreshAcademicAll: () -> Unit,
+    onOpenAccountManagement: () -> Unit,
+    onOpenDetailedSettings: () -> Unit,
+    onOpenHelpFeedback: () -> Unit,
+    onOpenVersion: () -> Unit,
+    bottomBarPadding: PaddingValues
+) {
+    val colors = LocalWtsColors.current
+    val jwxtLabel = if (academicState.isLoggedIn) {
+        "教务：${academicState.timetable?.studentName?.ifEmpty { academicState.savedUsername } ?: academicState.savedUsername}"
+    } else "教务：未登录"
+    val quzhiLabel = if (showerState.isLoggedIn) "趣智校园：已登录" else "趣智校园：未登录"
+
+    val updatedText = remember(academicState.timetable?.updatedAtMillis) {
+        val ms = academicState.timetable?.updatedAtMillis ?: return@remember "未同步"
+        SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(ms))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 18.dp, bottom = bottomBarPadding.calculateBottomPadding() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Text(
+            text = "我的",
+            color = colors.primaryText,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        // 顶层：账号管理（1:1 复刻 iOS）
+        InsetGroupedSection {
+            InsetGroupedRow(
+                title = "账号管理",
+                subtitle = "$jwxtLabel · $quzhiLabel",
+                icon = Icons.Rounded.Group,
+                iconTint = colors.accentBlue,
+                iconInSoftTile = true,
+                showDivider = false,
+                onClick = onOpenAccountManagement
+            )
+        }
+
+        // 课表与教务（1:1 复刻 iOS，带实时刷新进度与结果反馈弹窗）
+        InsetGroupedSection(title = "课表与教务") {
+            InsetGroupedRow(
+                title = if (academicState.isRefreshingAll) "正在同步教务数据…" else "刷新教务数据",
+                titleColor = colors.accentBlue,
+                icon = Icons.Rounded.Refresh,
+                iconTint = colors.accentBlue,
+                showChevron = false,
+                onClick = if (!academicState.isRefreshingAll) onRefreshAcademicAll else null,
+                trailing = if (academicState.isRefreshingAll) {
+                    { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                } else null
+            )
+            InsetGroupedRow(
+                title = "本学期",
+                value = academicState.timetable?.let { "${it.term} · ${it.totalWeeks} 周" } ?: "未同步",
+                showChevron = false
+            )
+            InsetGroupedRow(
+                title = "上次更新",
+                value = updatedText,
+                showChevron = false,
+                showDivider = false
+            )
+        }
+
+        // 更多（1:1 复刻 iOS）
+        InsetGroupedSection(title = "更多") {
+            InsetGroupedRow(
+                title = "详细设置",
+                icon = Icons.Rounded.Settings,
+                iconTint = colors.accentBlue,
+                onClick = onOpenDetailedSettings
+            )
+            InsetGroupedRow(
+                title = "帮助与反馈",
+                icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                iconTint = colors.accentBlue,
+                onClick = onOpenHelpFeedback
+            )
+            InsetGroupedRow(
+                title = "版本",
+                value = "v${BuildConfig.VERSION_NAME}",
+                icon = Icons.Rounded.Info,
+                iconTint = colors.accentBlue,
+                showDivider = false,
+                onClick = onOpenVersion
+            )
+        }
+    }
+}
+
+@Composable
+fun AccountManagementScreen(
+    academicState: AcademicUiState,
+    showerState: ShowerUiState,
+    onOpenJwxtLogin: () -> Unit,
+    onLogoutJwxt: () -> Unit,
+    onOpenQuzhiLogin: () -> Unit,
+    onLogoutQuzhi: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalWtsColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        IosGlassTopBar(title = "账号管理", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            InsetGroupedSection(title = "教务系统（广西制造工程职业技术学院）") {
+                if (academicState.isLoggedIn) {
+                    InsetGroupedRow(
+                        title = academicState.timetable?.studentName?.ifEmpty { academicState.savedUsername }
+                            ?: academicState.savedUsername,
+                        subtitle = "学号 ${academicState.savedUsername}",
+                        icon = Icons.Rounded.Badge,
+                        iconTint = colors.accentBlue,
+                        showChevron = false
+                    )
+                    InsetGroupedRow(
+                        title = "退出教务账号",
+                        titleColor = colors.accentRed,
+                        icon = Icons.Rounded.Badge,
+                        iconTint = colors.accentRed,
+                        showChevron = false,
+                        showDivider = false,
+                        onClick = onLogoutJwxt
+                    )
+                } else {
+                    InsetGroupedRow(
+                        title = "登录教务系统",
+                        subtitle = "同步课表、成绩与考试安排",
+                        icon = Icons.Rounded.Badge,
+                        iconTint = colors.accentBlue,
+                        showDivider = false,
+                        onClick = onOpenJwxtLogin
+                    )
+                }
+            }
+
+            InsetGroupedSection(title = "洗刷刷（趣智校园）") {
+                if (showerState.isLoggedIn) {
+                    InsetGroupedRow(
+                        title = showerState.displayName.ifEmpty { showerState.telephone },
+                        subtitle = "手机号 ${showerState.telephone}",
+                        icon = Icons.Rounded.Shower,
+                        iconTint = colors.accentGreen,
+                        showChevron = false
+                    )
+                    InsetGroupedRow(
+                        title = "退出趣智校园账号",
+                        titleColor = colors.accentRed,
+                        icon = Icons.Rounded.Shower,
+                        iconTint = colors.accentRed,
+                        showChevron = false,
+                        showDivider = false,
+                        onClick = onLogoutQuzhi
+                    )
+                } else {
+                    InsetGroupedRow(
+                        title = "登录趣智校园",
+                        subtitle = "查看余额、使用热水器与账单补扣",
+                        icon = Icons.Rounded.Shower,
+                        iconTint = colors.accentGreen,
+                        showDivider = false,
+                        onClick = onOpenQuzhiLogin
+                    )
+                }
+            }
+            Spacer(Modifier.height(100.dp))
+        }
+    }
+}
+
+@Composable
+fun DetailedSettingsScreen(
+    academicStore: AcademicStore,
+    showerStore: ShowerStore,
+    state: AcademicUiState,
+    showerState: ShowerUiState,
+    backdrop: Backdrop?,
+    onBack: () -> Unit
+) {
+    val colors = LocalWtsColors.current
+    val context = LocalContext.current
+    val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy年M月d日") }
+    val currentMonday = state.timetable?.firstMonday
+    val autoMonday = state.autoFirstMonday ?: currentMonday
+    val firstMondayValue = when {
+        currentMonday == null -> "未设置"
+        state.isFirstMondayAuto -> "自动"
+        else -> currentMonday.format(dateFmt)
+    }
+    var showFirstMondayDialog by remember { mutableStateOf(false) }
+    var appearanceMenuExpanded by remember { mutableStateOf(false) }
+    var widgetModeMenuExpanded by remember { mutableStateOf(false) }
+    val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
+    val localBackdrop = rememberLayerBackdrop()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(localBackdrop)
+        ) {
+            IosGlassTopBar(title = "详细设置", onBack = onBack)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                InsetGroupedSection(title = "课表设置") {
+                    InsetGroupedRow(
+                        title = "第一周周一",
+                        value = firstMondayValue,
+                        icon = Icons.Rounded.CalendarToday,
+                        iconTint = colors.accentBlue,
+                        onClick = if (currentMonday != null) {
+                            { showFirstMondayDialog = true }
+                        } else null
+                    )
+                    InsetGroupedRow(
+                        title = "打开时静默刷新课表",
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = colors.accentBlue,
+                        showChevron = false,
+                        showDivider = false,
+                        trailing = {
+                            IosSwitch(
+                                checked = state.silentRefresh,
+                                onCheckedChange = { academicStore.setSilentRefresh(it) }
+                            )
+                        }
+                    )
+                }
+
+                InsetGroupedSection(title = "外观与个性化") {
+                    InsetGroupedRow(
+                        title = "外观主题",
+                        icon = Icons.Rounded.Contrast,
+                        iconTint = colors.accentBlue,
+                        showChevron = false,
+                        onClick = { appearanceMenuExpanded = !appearanceMenuExpanded },
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { appearanceMenuExpanded = !appearanceMenuExpanded }
+                            ) {
+                                Text(state.appearance.label, color = colors.secondaryText, fontSize = 15.sp)
+                                Spacer(Modifier.width(2.dp))
+                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    )
+                    InsetGroupedRow(
+                        title = "显示洗浴消费趋势",
+                        showChevron = false,
+                        showDivider = false,
+                        trailing = {
+                            IosSwitch(
+                                checked = showerState.showSpendingTrend,
+                                onCheckedChange = { showerStore.setShowSpendingTrend(it) }
+                            )
+                        }
+                    )
+                }
+
+                InsetGroupedSection(
+                    title = "桌面小组件",
+                    footer = "长按桌面空白处 → 添加小组件 → 搜索「上了个学」添加今日课表小组件"
+                ) {
+                    InsetGroupedRow(
+                        title = "课表小组件显示",
+                        showChevron = false,
+                        showDivider = false,
+                        onClick = { widgetModeMenuExpanded = !widgetModeMenuExpanded },
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { widgetModeMenuExpanded = !widgetModeMenuExpanded }
+                            ) {
+                                Text(
+                                    text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
+                                    color = colors.secondaryText,
+                                    fontSize = 15.sp
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(100.dp))
+            }
+        }
+
+        // 自定义 iOS 26 液态玻璃浮窗（外观主题 / 课表小组件显示）
+        if (appearanceMenuExpanded || widgetModeMenuExpanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        appearanceMenuExpanded = false
+                        widgetModeMenuExpanded = false
+                    }
+            )
+        }
+        AnimatedVisibility(
+            visible = appearanceMenuExpanded,
+            enter = scaleIn(
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeIn(tween(150)),
+            exit = scaleOut(
+                animationSpec = tween(130),
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeOut(tween(110)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 292.dp, end = 20.dp)
+        ) {
+            LiquidGlassBox(
+                backdrop = localBackdrop,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.width(184.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    AppAppearance.entries.forEachIndexed { idx, mode ->
+                        val selected = state.appearance == mode
+                        val modeIcon = when (mode) {
+                            AppAppearance.SYSTEM -> Icons.Rounded.Contrast
+                            AppAppearance.LIGHT -> Icons.Rounded.LightMode
+                            AppAppearance.DARK -> Icons.Rounded.DarkMode
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    academicStore.setAppearance(mode)
+                                    appearanceMenuExpanded = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = modeIcon,
+                                contentDescription = null,
+                                tint = if (selected) colors.accentBlue else colors.primaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = mode.label,
+                                color = if (selected) colors.accentBlue else colors.primaryText,
+                                fontSize = 15.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (idx < AppAppearance.entries.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.separator,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = widgetModeMenuExpanded,
+            enter = scaleIn(
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeIn(tween(150)),
+            exit = scaleOut(
+                animationSpec = tween(130),
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeOut(tween(110)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 468.dp, end = 20.dp)
+        ) {
+            LiquidGlassBox(
+                backdrop = localBackdrop,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.width(184.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    widgetModes.forEachIndexed { idx, label ->
+                        val selected = state.widgetMode == idx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    academicStore.setWidgetMode(idx)
+                                    widgetModeMenuExpanded = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) colors.accentBlue else colors.primaryText,
+                                fontSize = 15.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (idx < widgetModes.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.separator,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFirstMondayDialog && currentMonday != null && autoMonday != null) {
+        var useAuto by remember(showFirstMondayDialog) { mutableStateOf(state.isFirstMondayAuto) }
+        var selection by remember(showFirstMondayDialog) { mutableStateOf(currentMonday) }
+
+        AlertDialog(
+            onDismissRequest = { showFirstMondayDialog = false },
+            title = { Text("学期第一周", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.groupedBackground)
+                            .clickable {
+                                useAuto = true
+                                selection = autoMonday
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("自动识别", color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("按学年学期推算：${autoMonday.format(dateFmt)}", color = colors.secondaryText, fontSize = 12.sp)
+                        }
+                        Icon(
+                            imageVector = if (useAuto) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (useAuto) colors.accentBlue else colors.secondaryText.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.groupedBackground)
+                            .clickable {
+                                DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        val picked = LocalDate.of(y, m + 1, d)
+                                        selection = picked.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                        useAuto = false
+                                    },
+                                    selection.year,
+                                    selection.monthValue - 1,
+                                    selection.dayOfMonth
+                                ).show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.accentOrange, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("手动校准日期", color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("已选周一：${selection.format(dateFmt)}（点击重选）", color = colors.secondaryText, fontSize = 12.sp)
+                        }
+                        Icon(
+                            imageVector = if (!useAuto) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (!useAuto) colors.accentBlue else colors.secondaryText.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "「第一周周一」决定第几周的计算起点，改错会让所有周次整体偏移。\n" +
+                            if (useAuto) "当前使用自动识别。点「手动校准日期」可切换为手动校准，点「完成」后生效。"
+                            else "手动校准已选中：选任意一天都会自动对齐到所在周的周一，点「完成」后生效。",
+                        color = colors.secondaryText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (useAuto) academicStore.resetFirstMondayToAuto()
+                    else academicStore.updateFirstMonday(selection)
+                    showFirstMondayDialog = false
+                }) { Text("完成", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFirstMondayDialog = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+fun HelpFeedbackScreen(
+    onOpenLogs: () -> Unit,
+    onOpenContactUs: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalWtsColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        IosGlassTopBar(title = "帮助与反馈", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            InsetGroupedSection(
+                footer = "遇到问题时，可先进入「运行日志」导出脱敏日志文件，再通过「联系我们」发送给开发者排查。"
+            ) {
+                InsetGroupedRow(
+                    title = "运行日志",
+                    titleColor = colors.accentBlue,
+                    icon = Icons.Rounded.Description,
+                    iconTint = colors.accentBlue,
+                    onClick = onOpenLogs
+                )
+                InsetGroupedRow(
+                    title = "联系我们",
+                    icon = Icons.Rounded.MailOutline,
+                    iconTint = colors.accentBlue,
+                    showDivider = false,
+                    onClick = onOpenContactUs
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ContactUsScreen(onBack: () -> Unit) {
+    val colors = LocalWtsColors.current
+    val context = LocalContext.current
+    val email = "ttandev@126.com"
+    val qrUrl = "https://ttan-tpo.oss-cn-shenzhen.aliyuncs.com/wechatqrcodeJPG"
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        IosGlassTopBar(title = "联系我们", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("微信联系作者", color = colors.primaryText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    AsyncImage(
+                        model = qrUrl,
+                        contentDescription = "微信二维码",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(220.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Text("扫码添加微信反馈问题或建议", color = colors.secondaryText, fontSize = 13.sp)
+                }
+            }
+
+            InsetGroupedSection(title = "电子邮箱") {
+                InsetGroupedRow(
+                    title = email,
+                    subtitle = "点击直接调起系统邮件发送",
+                    icon = Icons.Rounded.Email,
+                    iconTint = colors.accentBlue,
+                    showDivider = false,
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SENDTO).apply {
+                            data = Uri.parse("mailto:$email?subject=${Uri.encode("上了个学（Android）反馈")}")
+                        }
+                        runCatching { context.startActivity(intent) }
+                    }
+                )
+            }
+            Spacer(Modifier.height(100.dp))
+        }
+    }
+}
+
+@Composable
+fun VersionScreen(onBack: () -> Unit) {
+    val colors = LocalWtsColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<UpdateCheckResult?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        IosGlassTopBar(title = "版本", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // 顶部大图标卡片（1:1 复刻 iOS）
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.app_icon),
+                        contentDescription = "上了个学",
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text("上了个学", color = colors.primaryText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = colors.secondaryText, fontSize = 14.sp)
+                }
+            }
+
+            // 应用信息
+            InsetGroupedSection(title = "应用信息") {
+                InsetGroupedRow(title = "作者", value = "TTan", showChevron = false)
+                InsetGroupedRow(
+                    title = "当前版本",
+                    value = "v${BuildConfig.VERSION_NAME}",
+                    showChevron = false,
+                    showDivider = false
+                )
+            }
+
+            // 检查更新按钮卡片
+            InsetGroupedSection(
+                footer = statusText ?: "通过 GitHub Releases 检测新版本，发现新版本后可直接下载 APK 安装更新。"
+            ) {
+                InsetGroupedRow(
+                    title = "检查更新",
+                    titleColor = colors.accentBlue,
+                    icon = Icons.Rounded.Refresh,
+                    iconTint = colors.accentBlue,
+                    showChevron = false,
+                    showDivider = false,
+                    onClick = if (!checking && !downloading) {
+                        {
+                            checking = true
+                            statusText = "正在检测更新…"
+                            scope.launch {
+                                val res = GitHubUpdater.checkLatest()
+                                checking = false
+                                res.onSuccess { info ->
+                                    result = info
+                                    statusText = if (info.hasUpdate) {
+                                        "发现新版本 v${info.latestVersion}"
+                                    } else {
+                                        "当前已是最新版本（v${info.currentVersion}）"
+                                    }
+                                }.onFailure {
+                                    statusText = "检测失败：${it.message}"
+                                }
+                            }
+                        }
+                    } else null,
+                    trailing = if (checking) {
+                        { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                    } else null
+                )
+            }
+
+            result?.takeIf { it.hasUpdate }?.let { update ->
+                Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("发现新版本 v${update.latestVersion}", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (update.releaseNotes.isNotBlank()) {
+                            Text(update.releaseNotes, color = colors.secondaryText, fontSize = 13.sp)
+                        }
+                        if (downloading) {
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                            Text("正在下载安装包 ${(progress * 100).toInt()}%…", color = colors.secondaryText, fontSize = 12.sp)
+                        } else if (!update.apkDownloadUrl.isNullOrEmpty()) {
+                            Button(
+                                onClick = {
+                                    downloading = true
+                                    progress = 0f
+                                    scope.launch {
+                                        val dl = GitHubUpdater.downloadAndInstallApk(
+                                            context = context,
+                                            url = update.apkDownloadUrl,
+                                            version = update.latestVersion,
+                                            onProgress = { progress = it }
+                                        )
+                                        downloading = false
+                                        dl.onFailure { statusText = "下载/安装失败：${it.message}" }
+                                    }
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("下载并安装 APK")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
+                                    }
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("前往 GitHub Release 页面")
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(100.dp))
+        }
+    }
+}

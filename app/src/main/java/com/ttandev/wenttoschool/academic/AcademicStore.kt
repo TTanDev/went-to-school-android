@@ -1,0 +1,331 @@
+package com.ttandev.wenttoschool.academic
+
+import android.content.Context
+import androidx.glance.appwidget.updateAll
+import com.ttandev.wenttoschool.core.AppLog
+import com.ttandev.wenttoschool.core.SecurePrefs
+import com.ttandev.wenttoschool.widget.CourseGlanceWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+data class AcademicUiState(
+    val timetable: Timetable? = null,
+    val grades: AcademicGrades? = null,
+    val exams: ExamSchedule? = null,
+    val isRefreshingTimetable: Boolean = false,
+    val isRefreshingGrades: Boolean = false,
+    val isRefreshingExams: Boolean = false,
+    val isRefreshingAll: Boolean = false,
+    val refreshResultMessage: String? = null,
+    val savedUsername: String = "",
+    val silentRefresh: Boolean = true,
+    val appearance: AppAppearance = AppAppearance.SYSTEM,
+    val widgetMode: Int = 0,
+    val isFirstMondayAuto: Boolean = true,
+    val autoFirstMonday: LocalDate? = null,
+    val errorMessage: String? = null
+) {
+    val isLoggedIn: Boolean get() = savedUsername.isNotEmpty()
+}
+
+class AcademicStore(private val appContext: Context) {
+    private val prefs = appContext.getSharedPreferences("wts_academic", Context.MODE_PRIVATE)
+    private val secure = SecurePrefs(appContext)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val client = JwxtClient()
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _state = MutableStateFlow(loadInitial())
+    val state: StateFlow<AcademicUiState> = _state.asStateFlow()
+
+    private fun loadInitial(): AcademicUiState {
+        var timetable = prefs.getString("timetable_json", null)?.let {
+            runCatching { json.decodeFromString<Timetable>(it) }.getOrNull()
+        }
+        val grades = prefs.getString("grades_json", null)?.let {
+            runCatching { json.decodeFromString<AcademicGrades>(it) }.getOrNull()
+        }
+        val exams = prefs.getString("exams_json", null)?.let {
+            runCatching { json.decodeFromString<ExamSchedule>(it) }.getOrNull()
+        }
+        val username = secure.getSecret("jwxt_user").orEmpty()
+        val silent = prefs.getBoolean("silent_refresh", true)
+        val appearance = AppAppearance.fromValue(prefs.getInt("appearance", 0))
+        val widgetMode = prefs.getInt("widget_mode", 0).coerceIn(0, 2)
+        val autoMonday = timetable?.let { defaultFirstMonday(it.xn, it.xq) }
+        val override = timetable?.let { firstMondayOverride(it.term) }
+        val isAuto = override == null
+        if (timetable != null && isAuto && autoMonday != null && timetable.firstMondayEpochDay != autoMonday.toEpochDay()) {
+            timetable = timetable.copy(firstMondayEpochDay = autoMonday.toEpochDay())
+            prefs.edit().putString("timetable_json", json.encodeToString(timetable)).apply()
+        }
+        return AcademicUiState(
+            timetable = timetable,
+            grades = grades,
+            exams = exams,
+            savedUsername = username,
+            silentRefresh = silent,
+            appearance = appearance,
+            widgetMode = widgetMode,
+            isFirstMondayAuto = isAuto,
+            autoFirstMonday = autoMonday
+        )
+    }
+
+    private fun firstMondayOverride(term: String): Long? {
+        val savedTerm = prefs.getString("first_monday_override_term", null)
+        if (savedTerm != term || !prefs.contains("first_monday_override_day")) return null
+        return prefs.getLong("first_monday_override_day", 0L)
+    }
+
+    fun updateFirstMonday(date: LocalDate) {
+        val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val current = _state.value.timetable ?: return
+        prefs.edit()
+            .putString("first_monday_override_term", current.term)
+            .putLong("first_monday_override_day", monday.toEpochDay())
+            .apply()
+        val updated = current.copy(firstMondayEpochDay = monday.toEpochDay())
+        saveTimetable(updated, isAuto = false)
+    }
+
+    fun resetFirstMondayToAuto() {
+        val current = _state.value.timetable ?: return
+        prefs.edit()
+            .remove("first_monday_override_term")
+            .remove("first_monday_override_day")
+            .apply()
+        val autoMonday = defaultFirstMonday(current.xn, current.xq)
+        val updated = current.copy(firstMondayEpochDay = autoMonday.toEpochDay())
+        saveTimetable(updated, isAuto = true)
+    }
+
+    fun savedPassword(): String = secure.getSecret("jwxt_pass").orEmpty()
+
+    fun setAppearance(appearance: AppAppearance) {
+        prefs.edit().putInt("appearance", appearance.value).apply()
+        _state.value = _state.value.copy(appearance = appearance)
+    }
+
+    fun setWidgetMode(mode: Int) {
+        val clamped = mode.coerceIn(0, 2)
+        prefs.edit().putInt("widget_mode", clamped).apply()
+        _state.value = _state.value.copy(widgetMode = clamped)
+        widgetScope.launch {
+            runCatching { CourseGlanceWidget().updateAll(appContext) }
+        }
+    }
+
+    fun setSilentRefresh(enabled: Boolean) {
+        prefs.edit().putBoolean("silent_refresh", enabled).apply()
+        _state.value = _state.value.copy(silentRefresh = enabled)
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(errorMessage = null)
+    }
+
+    fun clearRefreshResult() {
+        _state.value = _state.value.copy(refreshResultMessage = null)
+    }
+
+    suspend fun loginAndFetch(username: String, password: String): Result<Unit> {
+        val u = username.trim()
+        if (u.isEmpty() || password.isEmpty()) {
+            return Result.failure(IllegalArgumentException("请输入学号和密码"))
+        }
+        _state.value = _state.value.copy(isRefreshingTimetable = true, errorMessage = null)
+        return try {
+            val res = client.fetchTimetable(u, password)
+            secure.putSecret("jwxt_user", u)
+            secure.putSecret("jwxt_pass", password)
+            val autoMonday = defaultFirstMonday(res.xn, res.xq)
+            val overrideDay = firstMondayOverride(res.term)
+            val effectiveDay = overrideDay ?: autoMonday.toEpochDay()
+            val timetable = Timetable(
+                term = res.term,
+                studentName = res.studentName,
+                studentNo = res.studentNo,
+                className = res.className,
+                firstMondayEpochDay = effectiveDay,
+                slots = res.slots,
+                updatedAtMillis = System.currentTimeMillis(),
+                xn = res.xn,
+                xq = res.xq
+            )
+            saveTimetable(timetable, isAuto = overrideDay == null)
+            _state.value = _state.value.copy(savedUsername = u, isRefreshingTimetable = false)
+            AppLog.i("教务课表同步成功", "${res.term} · ${res.slots.size} 条课程")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            val msg = e.message ?: "教务同步失败"
+            AppLog.e("教务课表同步失败", msg)
+            _state.value = _state.value.copy(isRefreshingTimetable = false, errorMessage = msg)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshTimetable(): Result<Unit> {
+        val u = _state.value.savedUsername
+        val p = savedPassword()
+        if (u.isEmpty() || p.isEmpty()) return Result.failure(IllegalStateException("请先登录教务账号"))
+        return loginAndFetch(u, p)
+    }
+
+    suspend fun refreshGrades(): Result<Unit> {
+        val u = _state.value.savedUsername
+        val p = savedPassword()
+        if (u.isEmpty() || p.isEmpty()) return Result.failure(IllegalStateException("请先登录教务账号"))
+        _state.value = _state.value.copy(isRefreshingGrades = true, errorMessage = null)
+        return try {
+            val grades = client.fetchGrades(u, p)
+            prefs.edit().putString("grades_json", json.encodeToString(grades)).apply()
+            _state.value = _state.value.copy(grades = grades, isRefreshingGrades = false)
+            AppLog.i("学业成绩同步成功", "${grades.terms.size} 个学期 · ${grades.allCourses.size} 门课程")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            val msg = e.message ?: "学业成绩刷新失败"
+            AppLog.e("学业成绩刷新失败", msg)
+            _state.value = _state.value.copy(isRefreshingGrades = false, errorMessage = msg)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshExams(termCode: String? = null): Result<Unit> {
+        val u = _state.value.savedUsername
+        val p = savedPassword()
+        if (u.isEmpty() || p.isEmpty()) return Result.failure(IllegalStateException("请先登录教务账号"))
+        _state.value = _state.value.copy(isRefreshingExams = true, errorMessage = null)
+        return try {
+            val (availableTerms, fetchedTerm) = client.fetchExams(u, p, termCode)
+            val existingTerms = _state.value.exams?.terms.orEmpty().toMutableList()
+            if (fetchedTerm != null) {
+                existingTerms.removeAll { it.xnxq == fetchedTerm.xnxq }
+                existingTerms.add(fetchedTerm)
+            }
+            val schedule = ExamSchedule(
+                availableTerms = availableTerms,
+                terms = existingTerms.sortedByDescending { it.xnxq },
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            prefs.edit().putString("exams_json", json.encodeToString(schedule)).apply()
+            _state.value = _state.value.copy(exams = schedule, isRefreshingExams = false)
+            AppLog.i("考试安排同步成功", "${fetchedTerm?.termName ?: "无已发布考试"}")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            val msg = e.message ?: "考试安排刷新失败"
+            AppLog.e("考试安排刷新失败", msg)
+            _state.value = _state.value.copy(isRefreshingExams = false, errorMessage = msg)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshAll(): Result<Unit> {
+        if (_state.value.isRefreshingAll) return Result.success(Unit)
+        _state.value = _state.value.copy(isRefreshingAll = true, refreshResultMessage = null)
+        val oldSlots = _state.value.timetable?.slots
+        val lines = mutableListOf<String>()
+
+        // 1. 课表 + 变化对比（对齐 iOS）
+        val r1 = refreshTimetable()
+        if (r1.isSuccess) {
+            val newSlots = _state.value.timetable?.slots.orEmpty()
+            if (oldSlots == null) {
+                lines.add("课表：已导入（共 ${newSlots.size} 条课程）")
+            } else {
+                val oldIds = oldSlots.map { it.id }.toSet()
+                val newIds = newSlots.map { it.id }.toSet()
+                val added = (newIds - oldIds).size
+                val removed = (oldIds - newIds).size
+                if (added == 0 && removed == 0) {
+                    lines.add("课表：已是最新，无变化")
+                } else {
+                    lines.add("课表：已更新（新增 $added 条，变动/移除 $removed 条）")
+                }
+            }
+        } else {
+            lines.add("课表：刷新失败（${r1.exceptionOrNull()?.message ?: "未知错误"}）")
+        }
+
+        // 2. 学业成绩
+        val r2 = refreshGrades()
+        if (r2.isSuccess) {
+            val count = _state.value.grades?.allCourses?.size ?: 0
+            lines.add("成绩：已更新（共 $count 门课程）")
+        } else {
+            lines.add("成绩：获取失败（${r2.exceptionOrNull()?.message ?: "未知错误"}）")
+        }
+
+        // 3. 考试安排
+        val r3 = refreshExams()
+        if (r3.isSuccess) {
+            val count = _state.value.exams?.latestTerm?.allEntriesSorted?.size ?: 0
+            lines.add("考试：已更新（最新学期共 $count 门）")
+        } else {
+            lines.add("考试：获取失败（${r3.exceptionOrNull()?.message ?: "未知错误"}）")
+        }
+
+        _state.value = _state.value.copy(
+            isRefreshingAll = false,
+            errorMessage = null,
+            refreshResultMessage = lines.joinToString("\n")
+        )
+        return r1
+    }
+
+    fun logout() {
+        client.resetSession()
+        secure.putSecret("jwxt_user", null)
+        secure.putSecret("jwxt_pass", null)
+        prefs.edit()
+            .remove("timetable_json")
+            .remove("grades_json")
+            .remove("exams_json")
+            .apply()
+        _state.value = _state.value.copy(
+            timetable = null,
+            grades = null,
+            exams = null,
+            savedUsername = "",
+            errorMessage = null
+        )
+    }
+
+    private fun saveTimetable(timetable: Timetable, isAuto: Boolean) {
+        prefs.edit().putString("timetable_json", json.encodeToString(timetable)).apply()
+        _state.value = _state.value.copy(
+            timetable = timetable,
+            isFirstMondayAuto = isAuto,
+            autoFirstMonday = defaultFirstMonday(timetable.xn, timetable.xq)
+        )
+        widgetScope.launch {
+            runCatching { CourseGlanceWidget().updateAll(appContext) }
+            com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(appContext)
+        }
+    }
+
+    /**
+     * 与 iOS defaultFirstMonday 完全对齐：
+     * - 第一学期（xq != "1"）：当年 9 月 1 日及之后的第一个周一
+     * - 第二学期（xq == "1"）：次年 2 月 20 日及之后的第一个周一
+     */
+    fun defaultFirstMonday(xn: String?, xq: String?): LocalDate {
+        val year = xn?.toIntOrNull() ?: LocalDate.now().year
+        val anchor = if (xq == "1") {
+            LocalDate.of(year + 1, 2, 20)
+        } else {
+            LocalDate.of(year, 9, 1)
+        }
+        return anchor.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
+    }
+}

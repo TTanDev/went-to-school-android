@@ -1,0 +1,63 @@
+package com.ttandev.wenttoschool
+
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableIntStateOf
+import com.ttandev.wenttoschool.academic.AcademicStore
+import com.ttandev.wenttoschool.shower.ShowerStore
+import com.ttandev.wenttoschool.ui.MainApp
+
+class MainActivity : ComponentActivity() {
+    private lateinit var academicStore: AcademicStore
+    private lateinit var showerStore: ShowerStore
+    private val openShowerTrigger = mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        enableHighRefreshRate()
+        com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(applicationContext)
+        academicStore = AcademicStore(applicationContext)
+        showerStore = ShowerStore(applicationContext)
+        if (intent?.getBooleanExtra("open_shower_active", false) == true) {
+            openShowerTrigger.intValue++
+        }
+        setContent {
+            MainApp(
+                academicStore = academicStore,
+                showerStore = showerStore,
+                openActiveShowerTrigger = openShowerTrigger.intValue
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_shower_active", false)) {
+            openShowerTrigger.intValue++
+        }
+    }
+
+    /** 主动向系统申请屏幕支持的最高刷新率（适配 90Hz / 120Hz / 144Hz 机型，避免被 OEM 锁 60Hz） */
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val bestMode = disp?.supportedModes?.maxByOrNull { it.refreshRate }
+            if (bestMode != null && bestMode.refreshRate > 60f) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                    preferredRefreshRate = bestMode.refreshRate
+                }
+            }
+        }
+    }
+}
