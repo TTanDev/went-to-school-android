@@ -1,71 +1,168 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable/app_icon.png" width="110" alt="上了个学 App Icon" />
+<img src="app/src/main/res/drawable/app_icon.png" alt="上了个学 App Icon" width="112" height="112" style="border-radius: 24px;" />
 
-# 上了个学（Android）
+# 上了个学 · WentToSchool (Android)
 
-**专为广西制造工程职业技术学院打造的原生校园一体化客户端**
+**专为广西制造工程职业技术学院打造的原生 Kotlin Android 校园客户端**
 
-[![Platform](https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.3%20%2B%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Release](https://img.shields.io/badge/Release-v1.1.3-007AFF)](https://github.com/TTanDev/went-to-school-android/releases)
+课表 · 学业成绩 · 考试安排 · 校园热水（洗刷刷）—— 一款应用搞定在校日常。
 
-[功能特性](#-功能特性) · [架构与技术栈](#-架构与技术栈) · [安装与更新](#-安装与更新) · [本地构建](#-本地构建) · [致谢](#-致谢)
+[![Platform](https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3%20%2B%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-android?style=flat-square&label=Version&color=2EA043)](https://github.com/TTanDev/went-to-school-android/releases/latest)
+[![iOS 版](https://img.shields.io/badge/iOS%20版-went--to--school--ios-111111?style=flat-square&logo=apple)](https://github.com/TTanDev/went-to-school-ios)
+
+[为什么做它](#-为什么做它) · [核心功能](#-核心功能) · [架构与源码地图](#-架构与源码地图) · [隐私与数据存储](#-隐私与数据存储) · [安装与构建](#-安装与构建) · [常见问题](#-常见问题) · [致谢与声明](#-致谢与声明)
 
 </div>
 
----
-
-## ✨ 功能特性
-
-### 📅 课表与教务（青果教务）
-- **个人课表**：支持左右滑动切换周次、右上角 5 列网格浮窗直达任意周、12 色相×互质步长防撞色算法、自动识别第一周周一并支持手动校准、打开时静默刷新。
-- **学业成绩**：同步入学以来各学期全部课程成绩，兼容数字与等级双形态，直接采信学校官方「合计」行绩点与加权平均。
-- **考试安排**：三级联动自动获取已发布学期与考试轮次，倒计时、单行时间、三段去重考场地点与座位号一目了然。
-- **桌面小组件（Jetpack Glance）**：1:1 复刻山峦渐变风格，支持「智能切换 / 始终下节课 / 精简列表」三种模式，23:00 起提前预告次日课表，内置 `RTC_WAKEUP` 精确闹钟按上下课时间准点刷新。
-
-### 🚿 校园洗浴（洗刷刷 / 趣智校园）
-- **实时余额与消费账单**：登录后并行拉取实时余额与近 3 月消费账单，支持点击查看单笔详情及残留账单手动补扣。
-- **消费趋势与预估扣费**：支持 7 天 / 本月、柱形 / 折线交互图表，采用 30 天样本过滤 + 近 7 天 ×3 加权算法推算每分钟预估扣费，并在用水页实时显示 `≈¥0.xx`。
-- **云端 4G + 蓝牙直连双通道**：按需扫描（7 秒自动停止、自动解析真实设备名）、手动收藏常用水表、点击先弹操作菜单防止误开阀；用水期间通过前台服务常驻通知（含实时 `Chronometer` 计时与快捷停止按钮，兼容 Android 16 Live Updates）保活。
-
-### 🫧 液态玻璃交互与工具
-- **iOS 26 风格液态玻璃 UI**：基于 `io.github.kyant0:backdrop` 实现悬浮液态玻璃胶囊底栏、圆形玻璃返回按钮、自定义玻璃浮窗菜单与 120Hz 高刷支持（Android 10–11 自动平滑降级磨砂玻璃）。
-- **应用内更新**：在「我的 → 版本」中一键检测 GitHub Releases 新版本，支持直接下载 APK 并调起系统安装。
-- **脱敏运行日志**：进程级内存日志（上限 400 条），支持一键导出 `.wtslog` 文件并调起系统分享菜单。
+> 🍎 **正在使用 iPhone？** 本项目同时提供原生 Swift iOS 版本：[**`TTanDev/went-to-school-ios`**](https://github.com/TTanDev/went-to-school-ios)
 
 ---
 
-## 🛠 架构与技术栈
+## 🎯 为什么做它
 
-- **语言与 UI**：Kotlin 2.3 + Jetpack Compose + Material 3 + `io.github.kyant0:backdrop`
-- **网络与序列化**：OkHttp 4 + `kotlinx.serialization`
-- **小组件与排期**：Jetpack Glance AppWidget + `AlarmManager` 精确闹钟
-- **安全存储**：Android Keystore（AES-GCM 256）
+市面上的通用校园 App 往往广告繁杂、需要经过第三方服务器中转教务账号，或对本校教务与水控环境适配不到位。**上了个学** 专门针对 **广西制造工程职业技术学院** 的真实校园场景打造：
 
----
-
-## 📦 安装与更新
-
-1. 前往 [GitHub Releases](https://github.com/TTanDev/went-to-school-android/releases) 下载最新版 `WentToSchool-x.x.x.apk` 安装。
-2. 后续新版本可直接在 App 内 **「我的 → 版本 → 检查更新」** 一键下载并覆盖安装。
+| 痛点 | 上了个学的解法 |
+| :--- | :--- |
+| 教务网页手机端难用、查课/查成绩/查考试反复登录 | 原生客户端直连本校青果教务（`jwxt.gxzzzy.cn`），一次登录态复用于**课表 + 成绩 + 考试安排** |
+| 通用课表作息对不上、成绩绩点算不准 | 内置本校作息时间（40 分钟每节、大小课间自动对齐）；成绩直接采信教务官方「合计」行口径，兼容 GBK 与数字/等级双形态 |
+| 查课表和洗澡要切两个 App、后台乱扫蓝牙耗电 | 将「洗刷刷」收纳进**生活**页大菜单，采用**按需蓝牙扫描**——单纯看课表不触发蓝牙，仅进入「使用设备」或手动刷新时扫描 7 秒并自动停止 |
+| 课表小组件刷新延迟、下课后迟迟不切下节课 | 基于 Jetpack Glance 与 `RTC_WAKEUP` 精确闹钟，按上下课时间点、23:00 预告点与 00:00 准时刷新 |
 
 ---
 
-## 🔨 本地构建
+## ✨ 核心功能
+
+### 📅 课表（首页）
+- **周视图网格**：打开 App 直达课表，支持左右滑动切周、右上角 5 列网格浮窗直达任意周、12 色相防撞色自动配色与课程详情弹窗。
+- **变更对比与静默刷新**：下拉刷新一键同步课表、成绩与考试，自动对比课表新增/减少变化；支持开启启动静默刷新。
+- **第一周周一校准**：按学年学期自动推算开学周一，也支持手动校准与一键恢复自动识别。
+
+### 🎓 学业成绩（生活 → 学业服务）
+- **全量本地缓存**：一次拉取「入学以来」全部学期有效成绩，离线随时查阅。
+- **官方口径总览**：直接展示教务系统「合计」行的平均学分绩点（GPA）、加权平均成绩、已获学分与修读课程数。
+- **多维筛选**：支持按学期、课程类别（公共课 / 专业课 / 必修 / 选修）、仅看不及格筛选，支持关键词搜索与完整课程详情。
+
+### 📝 考试安排（生活 → 学业服务）
+- **三级联动同步**：自动获取已发布考试的学期列表（默认最新学期，支持自定义浮窗切换历史学期）→ 遍历全部考试轮次 → 解析考场明细。
+- **待考置顶与倒计时**：合并所有轮次并按开考时间排序，待考课程置顶展示「今天 / 明天 / N 天后」倒计时，已结束课程自动归入下方分区。
+- **考场细节处理**：自动去重「校区·楼栋·房间」三段地点，脱敏座位号显示为「未公布」，保留异常原始时间文本不丢行。
+
+### 🚿 洗刷刷（生活页大菜单）
+- **实时余额与消费趋势**：在「生活」页直接查看账户余额、近期消费趋势（7 天 / 本月，柱形图 / 折线图交互切换）与正在用水时的恢复入口。
+- **使用设备（二级页）**：按需蓝牙扫描（7 秒自动停止并自动解析真实设备名），支持手动收藏常用水表、点击弹出操作菜单防误触开阀、云端 4G 与蓝牙直连双通道开阀及订单恢复。
+- **消费账单（二级页）**：查看近期消费明细、点击查看单笔详情及未支付账单手动补扣；用水期间结合近 30 天有效账单实时展示预估扣费（`≈¥0.xx`）。
+- **前台保活与实时通知**：用水期间启动前台服务常驻通知，内置实时 `Chronometer` 计时与快捷停止按钮（兼容 Android 16 Live Updates）。
+
+### 🧩 桌面小组件 & 🫧 界面体验
+- **桌面课程表小组件（Jetpack Glance）**：山峦渐变卡片视觉，提供「智能切换 / 始终下节课 / 精简列表」三种模式，23:00 起自动切换并标记「明天」预告次日课表，内置 `RTC_WAKEUP` 精确闹钟按上下课时间准点刷新。
+- **液态玻璃交互与高刷支持**：基于 `io.github.kyant0:backdrop` 实现悬浮液态玻璃胶囊底栏、圆形玻璃导航按钮与全套自定义玻璃浮窗菜单（Android 10–11 自动平滑降级磨砂玻璃），并默认启用设备最高刷新率（支持 120Hz）。
+- **应用内更新与脱敏日志**：在「我的 → 版本」中一键检测 GitHub Releases 新版本，支持直接下载 APK 并调起系统安装；运行日志仅保留当前进程内最近 400 条脱敏记录，支持一键导出 `.wtslog` 分享排查问题。
+
+---
+
+## 🗺️ 架构与源码地图
+
+```mermaid
+flowchart LR
+    App["MainActivity\n(MainApp · 3 Tabs)"]
+    App --> T1["Tab 1 · 课表\nTimetableScreen"]
+    App --> T2["Tab 2 · 生活\nLifeScreen"]
+    App --> T3["Tab 3 · 我的\nMineScreens"]
+
+    T2 --> Wash["洗刷刷\nShowerScreens / SpendingTrendScreen"]
+    T2 --> Grades["学业成绩\nAcademicScreens"]
+    T2 --> Exams["考试安排\nAcademicScreens"]
+
+    T1 & Grades & Exams --> Academic["academic/\nJwxtClient (共享会话)\nJwxtParser / GradesParser / ExamsParser"]
+    Wash --> Shower["shower/\nShowerBleController (按需扫描)\nShowerApiClient · ShowerSession · ForegroundService"]
+
+    Academic -. SharedPreferences + Exact Alarm .-> Widget["widget/\nCourseGlanceWidget + CourseWidgetScheduler"]
+```
+
+| 目录 | 职责 |
+| :--- | :--- |
+| `app/src/main/java/.../academic/` | 本校教务直连客户端 `JwxtClient`（DES+MD5 认证与共享 Cookie 会话）、课表/成绩/考试三大解析器、`PeriodSchedule` 与 `AcademicStore` |
+| `app/src/main/java/.../shower/` | 趣智校园业务层：`ShowerSigner`（嵌套 MD5 + AES-128-ECB）、`BleFrame`、`ShowerBleController`、`ShowerApiClient`、`ShowerSession`、`ShowerForegroundService`、`SpendingAnalytics` |
+| `app/src/main/java/.../ui/` | Jetpack Compose 界面层：液态玻璃主题与组件（`Theme` / `MainApp`）以及课表、生活、洗刷刷、成绩、考试、我的等页面 |
+| `app/src/main/java/.../widget/` | Jetpack Glance 课程表小组件 `CourseGlanceWidget` 与 `RTC_WAKEUP` 精确闹钟调度器 `CourseWidgetScheduler` |
+| `app/src/main/java/.../core/` | Android Keystore AES-GCM 加密存储 `SecurePrefs`、进程级脱敏日志 `AppLog`、GitHub Releases 应用内更新 `GitHubUpdater` |
+| `app/src/test/java/.../academic/` | 纯 JVM 单元测试（DES 加密、课表/成绩/考试解析器验证） |
+
+---
+
+## 🔒 隐私与数据存储
+
+| 数据类型 | 存储位置 | 说明 |
+| :--- | :--- | :--- |
+| 教务系统学号/密码、趣智校园凭证 | **Android Keystore（AES-GCM 256）** | 仅加密保存在本机，直连教务与趣智官方接口，不经过任何第三方中转 |
+| 课表、学业成绩、考试安排、偏好设置 | **应用私有 SharedPreferences** | 本地缓存，退出对应账号时自动清空 |
+| 运行日志 | **进程内存缓冲（上限 400 条）** | 自动脱敏手机号、Token、签名与密码；重启应用即重置，仅在手动导出 `.wtslog` 时生成临时分享文件 |
+
+---
+
+## 📥 安装与构建
+
+### 方式一：下载 Release APK 直接安装（推荐）
+
+1. 前往 [**Releases**](https://github.com/TTanDev/went-to-school-android/releases/latest) 下载最新的 `WentToSchool-x.x.x.apk` 安装。
+2. 后续新版本可直接在 App 内 **「我的 → 版本 → 检查更新」** 一键下载并调起系统覆盖安装。
+
+### 方式二：从源码编译（JDK 17 / Android SDK 36）
 
 ```bash
-# 运行单元测试
+git clone https://github.com/TTanDev/went-to-school-android.git
+cd went-to-school-android
+
+# 运行本地单元测试
 ./gradlew testDebugUnitTest --no-daemon
 
-# 构建 Release APK（需在根目录配置 keystore.properties 与本地 .jks 证书）
+# 构建 Debug APK
+./gradlew assembleDebug --no-daemon
+
+# 构建签名 Release APK（需在根目录配置 keystore.properties 与本地 .jks 证书）
 ./gradlew assembleRelease --no-daemon
 ```
 
 ---
 
-## 🙏 致谢
+## ❓ 常见问题
 
-- 洗刷刷模块协议与思路致谢开源项目 [yehu-imei/linyu](https://github.com/yehu-imei/linyu) 与 [yehu-imei/linyu-ios](https://github.com/yehu-imei/linyu-ios)。
-- 液态玻璃视觉效果基于 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)。
-- 同源 iOS 原生版：[TTanDev/went-to-school-ios](https://github.com/TTanDev/went-to-school-ios)。
+<details>
+<summary><strong>为什么桌面小组件有时没有准点刷新？</strong></summary>
+
+应用已内置精确闹钟按上下课时间点刷新；若在部分国产 ROM（如 OriginOS / ColorOS / HyperOS）上被系统休眠拦截，建议在系统设置中允许本应用的**自启动**或关闭**后台省电限制**。
+
+</details>
+
+<details>
+<summary><strong>蓝牙水表会不会在后台一直扫描耗电？</strong></summary>
+
+不会。App 启动及查看课表、成绩时完全不触发蓝牙扫描；仅在进入「生活 → 洗刷刷 → 使用设备」或手动点击刷新时扫描 7 秒并自动停止。
+
+</details>
+
+<details>
+<summary><strong>应用内检查更新下载后无法安装怎么办？</strong></summary>
+
+首次通过应用内更新安装时，系统会提示开启「允许安装未知来源应用」权限，授权后即可正常覆盖安装。
+
+</details>
+
+---
+
+## 🙏 致谢与声明
+
+- 校园洗浴模块「洗刷刷」的通信协议与实现思路参考并致谢开源项目 [**`yehu-imei/linyu`**](https://github.com/yehu-imei/linyu) 与 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
+- 液态玻璃渲染效果基于开源库 [**`Kyant0/AndroidLiquidGlass`**](https://github.com/Kyant0/AndroidLiquidGlass)。
+- iOS 原生版本：[**`TTanDev/went-to-school-ios`**](https://github.com/TTanDev/went-to-school-ios)。
+- 本项目为学生自用第三方客户端，与广西制造工程职业技术学院官方及趣智校园官方无任何隶属关系。
+
+<div align="right">
+
+[⬆ 回到顶部](#上了个学--wenttoschool-android)
+
+</div>
