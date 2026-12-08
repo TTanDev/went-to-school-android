@@ -64,11 +64,14 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.core.GitHubUpdater
+import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.screens.AccountManagementScreen
 import com.ttandev.wenttoschool.ui.screens.ActiveShowerScreen
 import com.ttandev.wenttoschool.ui.screens.ContactUsScreen
 import com.ttandev.wenttoschool.ui.screens.DetailedSettingsScreen
+import com.ttandev.wenttoschool.ui.screens.EcardLoginScreen
+import com.ttandev.wenttoschool.ui.screens.EcardResetPasswordWebScreen
 import com.ttandev.wenttoschool.ui.screens.ExamsScreen
 import com.ttandev.wenttoschool.ui.screens.GradesScreen
 import com.ttandev.wenttoschool.ui.screens.HelpFeedbackScreen
@@ -91,6 +94,8 @@ import kotlinx.coroutines.launch
 enum class AppRoute {
     JWXT_LOGIN,
     QUZHI_LOGIN,
+    ECARD_LOGIN,
+    ECARD_RESET_WEB,
     SHOWER_DEVICES,
     SHOWER_BILLS,
     SPENDING_TREND,
@@ -113,10 +118,12 @@ private data class NavSnapshot(val depth: Int, val route: AppRoute?, val tab: In
 fun MainApp(
     academicStore: AcademicStore,
     showerStore: ShowerStore,
+    ecardStore: EcardStore,
     openActiveShowerTrigger: Int = 0
 ) {
     val academicState by academicStore.state.collectAsState()
     val showerState by showerStore.state.collectAsState()
+    val ecardState by ecardStore.state.collectAsState()
     val updateState by GitHubUpdater.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -151,15 +158,26 @@ fun MainApp(
         launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
     }
 
-    // 前台恢复与常驻前台时静默轮询新版本（与教务静默刷新同频，15 分钟节流）
+    // 前台恢复与常驻前台时静默轮询新版本（15 分钟节流）+ 趣智校园挤号检测（立即探测 + 每 25 秒轮询）
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+                scope.launch { showerStore.probeKickIfLoggedIn() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(showerState.isLoggedIn) {
+        if (!showerState.isLoggedIn) return@LaunchedEffect
+        while (true) {
+            delay(25_000L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                showerStore.probeKickIfLoggedIn()
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -204,6 +222,8 @@ fun MainApp(
         val hideBottomBar = navState.route in setOf(
             AppRoute.JWXT_LOGIN,
             AppRoute.QUZHI_LOGIN,
+            AppRoute.ECARD_LOGIN,
+            AppRoute.ECARD_RESET_WEB,
             AppRoute.ACTIVE_SHOWER
         )
 
@@ -258,6 +278,14 @@ fun MainApp(
                     when (snap.route) {
                         AppRoute.JWXT_LOGIN -> JwxtLoginScreen(academicStore, onSuccess = { pop() }, onBack = { pop() })
                         AppRoute.QUZHI_LOGIN -> QuzhiLoginScreen(showerStore, onSuccess = { pop() }, onBack = { pop() })
+                        AppRoute.ECARD_LOGIN -> EcardLoginScreen(
+                            ecardStore = ecardStore,
+                            defaultUsername = academicState.savedUsername,
+                            onOpenResetPassword = { push(AppRoute.ECARD_RESET_WEB) },
+                            onSuccess = { pop() },
+                            onBack = { pop() }
+                        )
+                        AppRoute.ECARD_RESET_WEB -> EcardResetPasswordWebScreen(onBack = { pop() })
                         AppRoute.SHOWER_DEVICES -> ShowerDevicesScreen(showerStore, showerState, onBack = { pop() })
                         AppRoute.SHOWER_BILLS -> ShowerBillsScreen(showerStore, showerState, onBack = { pop() })
                         AppRoute.SPENDING_TREND -> SpendingTrendScreen(showerStore, showerState, onBack = { pop() })
@@ -279,10 +307,14 @@ fun MainApp(
                         AppRoute.ACCOUNT_MANAGEMENT -> AccountManagementScreen(
                             academicState = academicState,
                             showerState = showerState,
+                            ecardState = ecardState,
                             onOpenJwxtLogin = { push(AppRoute.JWXT_LOGIN) },
                             onLogoutJwxt = { academicStore.logout() },
                             onOpenQuzhiLogin = { push(AppRoute.QUZHI_LOGIN) },
                             onLogoutQuzhi = { showerStore.logout() },
+                            onOpenEcardLogin = { push(AppRoute.ECARD_LOGIN) },
+                            onUpdateEcardRoom = { room -> scope.launch { ecardStore.updateRoomAndQuery(room) } },
+                            onLogoutEcard = { ecardStore.logout() },
                             onBack = { pop() }
                         )
                         AppRoute.DETAILED_SETTINGS -> DetailedSettingsScreen(
@@ -314,11 +346,15 @@ fun MainApp(
                                     1 -> LifeScreen(
                                         academicState = academicState,
                                         showerState = showerState,
+                                        ecardState = ecardState,
                                         onRefreshShower = { scope.launch { showerStore.refreshAll() } },
                                         onOpenQuzhiLogin = { push(AppRoute.QUZHI_LOGIN) },
                                         onOpenDevices = { push(AppRoute.SHOWER_DEVICES) },
                                         onOpenBills = { push(AppRoute.SHOWER_BILLS) },
                                         onOpenSpendingTrend = { push(AppRoute.SPENDING_TREND) },
+                                        onOpenEcardLogin = { push(AppRoute.ECARD_LOGIN) },
+                                        onRefreshEcard = { scope.launch { ecardStore.refresh() } },
+                                        onUpdateEcardRoom = { room -> scope.launch { ecardStore.updateRoomAndQuery(room) } },
                                         onOpenGrades = {
                                             if (academicState.isLoggedIn) push(AppRoute.GRADES) else push(AppRoute.JWXT_LOGIN)
                                         },
@@ -497,6 +533,17 @@ fun MainApp(
                 text = { Text("当前版本为 v${BuildConfig.VERSION_NAME}，前往「我的 → 版本」可查看更新详情。") },
                 confirmButton = {
                     TextButton(onClick = { GitHubUpdater.markPopupRead(context) }) { Text("知道了") }
+                }
+            )
+        }
+
+        if (showerState.kickedReason != null) {
+            AlertDialog(
+                onDismissRequest = { showerStore.consumeKickedReason() },
+                title = { Text("趣智校园登录已失效", fontWeight = FontWeight.Bold) },
+                text = { Text("趣智校园账户已在别处登录，请重新登录。") },
+                confirmButton = {
+                    TextButton(onClick = { showerStore.consumeKickedReason() }) { Text("确定") }
                 }
             )
         }

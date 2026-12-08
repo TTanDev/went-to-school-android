@@ -8,12 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import com.ttandev.wenttoschool.academic.AcademicStore
+import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.MainApp
 
 class MainActivity : ComponentActivity() {
     private lateinit var academicStore: AcademicStore
     private lateinit var showerStore: ShowerStore
+    private lateinit var ecardStore: EcardStore
     private val openShowerTrigger = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,6 +25,7 @@ class MainActivity : ComponentActivity() {
         com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(applicationContext)
         academicStore = AcademicStore(applicationContext)
         showerStore = ShowerStore(applicationContext)
+        ecardStore = EcardStore(applicationContext)
         if (intent?.getBooleanExtra("open_shower_active", false) == true) {
             openShowerTrigger.intValue++
         }
@@ -30,6 +33,7 @@ class MainActivity : ComponentActivity() {
             MainApp(
                 academicStore = academicStore,
                 showerStore = showerStore,
+                ecardStore = ecardStore,
                 openActiveShowerTrigger = openShowerTrigger.intValue
             )
         }

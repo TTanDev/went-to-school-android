@@ -23,20 +23,26 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +53,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ttandev.wenttoschool.academic.AcademicUiState
+import com.ttandev.wenttoschool.ecard.EcardUiState
 import com.ttandev.wenttoschool.shower.ShowerUiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.ttandev.wenttoschool.ui.theme.GlassPillBadge
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
@@ -58,11 +68,15 @@ import kotlinx.coroutines.delay
 fun LifeScreen(
     academicState: AcademicUiState,
     showerState: ShowerUiState,
+    ecardState: EcardUiState,
     onRefreshShower: () -> Unit,
     onOpenQuzhiLogin: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenSpendingTrend: () -> Unit,
+    onOpenEcardLogin: () -> Unit,
+    onRefreshEcard: () -> Unit,
+    onUpdateEcardRoom: (String) -> Unit,
     onOpenGrades: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenActiveShower: () -> Unit,
@@ -70,6 +84,8 @@ fun LifeScreen(
     bottomBarPadding: PaddingValues
 ) {
     val colors = LocalWtsColors.current
+    var showRoomDialog by remember { mutableStateOf(false) }
+    var roomDraft by remember { mutableStateOf("") }
 
     val gradesSubtitle = remember(academicState.grades) {
         val summary = academicState.grades?.primarySummary
@@ -269,6 +285,111 @@ fun LifeScreen(
             }
         }
 
+        // 宿舍电费卡片（缴费一卡通，位于校园洗浴下方）
+        InsetGroupedSection(title = "宿舍电费") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(colors.accentOrange.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("⚡", fontSize = 22.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("宿舍电费", color = colors.primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val sub = if (ecardState.isLoggedIn) {
+                            ecardState.reading?.roomDisplayName
+                                ?: if (ecardState.roomNo.isEmpty()) "尚未设置宿舍号" else "宿舍 ${ecardState.roomNo}"
+                        } else {
+                            "直连学校缴费一卡通，随时查看宿舍剩余电量"
+                        }
+                        Text(sub, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
+                    }
+                    if (ecardState.isLoggedIn) {
+                        Surface(
+                            onClick = {
+                                if (!ecardState.isLoading) {
+                                    if (ecardState.roomNo.isEmpty()) {
+                                        roomDraft = ""
+                                        showRoomDialog = true
+                                    } else {
+                                        onRefreshEcard()
+                                    }
+                                }
+                            },
+                            shape = CircleShape,
+                            color = colors.accentOrange.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                if (ecardState.isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.accentOrange
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = "刷新电量",
+                                        tint = colors.accentOrange,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!ecardState.isLoggedIn) {
+                    Button(
+                        onClick = onOpenEcardLogin,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentOrange, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text("登录缴费一卡通系统", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    val updatedLabel = remember(ecardState.reading?.updatedAtMillis) {
+                        val ms = ecardState.reading?.updatedAtMillis ?: return@remember null
+                        "上次查询：" + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(ms))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = ecardState.reading?.remainingText ?: "-- 度",
+                            color = colors.primaryText,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        val hintText = ecardState.errorMessage
+                            ?: updatedLabel
+                            ?: if (ecardState.roomNo.isEmpty()) "点击右上角设置宿舍号（也可在「账号管理」切换）" else "点击右上角刷新按钮查询电量"
+                        Text(
+                            text = hintText,
+                            color = if (ecardState.errorMessage != null) colors.accentRed else colors.secondaryText,
+                            fontSize = 13.sp,
+                            modifier = if (ecardState.roomNo.isEmpty()) {
+                                Modifier.clickable {
+                                    roomDraft = ""
+                                    showRoomDialog = true
+                                }
+                            } else Modifier
+                        )
+                    }
+                }
+            }
+        }
+
         // 学业服务卡片（1:1 复刻 iOS）
         InsetGroupedSection(title = "学业服务") {
             InsetGroupedRow(
@@ -289,5 +410,37 @@ fun LifeScreen(
                 onClick = onOpenExams
             )
         }
+    }
+
+    if (showRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { showRoomDialog = false },
+            title = { Text("设置宿舍号", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
+                    OutlinedTextField(
+                        value = roomDraft,
+                        onValueChange = { roomDraft = it },
+                        placeholder = { Text("如 1-101") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val r = roomDraft.trim()
+                        showRoomDialog = false
+                        if (r.isNotEmpty()) onUpdateEcardRoom(r)
+                    },
+                    enabled = roomDraft.isNotBlank()
+                ) { Text("查询") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRoomDialog = false }) { Text("取消") }
+            }
+        )
     }
 }

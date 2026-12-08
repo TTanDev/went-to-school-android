@@ -1,6 +1,7 @@
 package com.ttandev.wenttoschool.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +41,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ttandev.wenttoschool.academic.AcademicStore
@@ -65,6 +71,7 @@ fun JwxtLoginScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf(academicStore.state.value.savedUsername) }
     var password by remember { mutableStateOf("") }
@@ -100,10 +107,43 @@ fun JwxtLoginScreen(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val xiquerHint = remember(colors.accentBlue, colors.secondaryText) {
+                    buildAnnotatedString {
+                        append("密码与喜鹊儿App的登录密码一致，若忘记密码可以打开喜鹊儿")
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = "xiquer_reset",
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = colors.accentBlue,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                ),
+                                linkInteractionListener = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("xiquer://")))
+                                    }.onFailure {
+                                        error = "未检测到喜鹊儿App，请先安装后再重置密码"
+                                    }
+                                }
+                            )
+                        ) {
+                            append("重置密码")
+                        }
+                    }
+                }
                 Text(
-                    text = "密码与喜鹊儿App的登录密码一致",
+                    text = xiquerHint,
                     color = colors.secondaryText,
                     fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Text(
+                    text = "账号密码加密保存在本机安全存储中，用于获取课表、成绩与考试安排",
+                    color = colors.secondaryText,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     modifier = Modifier.padding(start = 4.dp)
                 )
             }

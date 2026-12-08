@@ -33,7 +33,8 @@ data class ShowerUiState(
     val deductingDate: String? = null,
     val showSpendingTrend: Boolean = true,
     val toastMessage: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val kickedReason: String? = null
 )
 
 class ShowerStore(private val context: Context) {
@@ -452,6 +453,55 @@ class ShowerStore(private val context: Context) {
             toastMessage = toast
         )
         refreshAll()
+    }
+
+    /**
+     * 前台主动挤号检测（对照 iOS KickWatch：每 25 秒问一次 /account/wallet）：
+     * - 成功：顺手刷新实时余额；
+     * - 401/403 或明确失效关键词：自动登出并触发「趣智校园登录已失效」弹窗；
+     * - 网络超时/断网异常：绝不误踢下线。
+     */
+    suspend fun probeKickIfLoggedIn() {
+        if (!session.current.isLoggedIn || _state.value.kickedReason != null) return
+        try {
+            val wallet = api.probeWallet()
+            val money = wallet?.money
+            if (money != null) {
+                prefs.edit().putString("wallet_balance", money.toString()).apply()
+                if (_state.value.walletBalance != money) {
+                    _state.value = _state.value.copy(walletBalance = money)
+                }
+            }
+        } catch (e: ShowerApiException.Unauthorized) {
+            handleKickedOut("登录已失效，请重新登录")
+        } catch (e: ShowerApiException.Business) {
+            val msg = e.message.orEmpty()
+            val kickKeywords = listOf("登录", "token", "失效", "过期", "认证", "未登录", "请重新")
+            if (kickKeywords.any { msg.contains(it, ignoreCase = true) }) {
+                handleKickedOut(msg.ifEmpty { "登录已失效，请重新登录" })
+            }
+        } catch (_: Throwable) {
+            // 网络波动或超时不视为挤号
+        }
+    }
+
+    private fun handleKickedOut(reason: String) {
+        if (!session.current.isLoggedIn) return
+        AppLog.w("Shower", "检测到趣智校园会话被挤下线：$reason")
+        ShowerForegroundService.stop(context)
+        ble.stopScan()
+        ble.disconnect()
+        session.logout(kickedReason = reason)
+        prefs.edit().remove("wallet_balance").apply()
+        _state.value = ShowerUiState(
+            showSpendingTrend = _state.value.showSpendingTrend,
+            kickedReason = reason
+        )
+    }
+
+    fun consumeKickedReason() {
+        session.clearKickedReason()
+        _state.value = _state.value.copy(kickedReason = null)
     }
 
     private fun extractMac(input: String): String? {

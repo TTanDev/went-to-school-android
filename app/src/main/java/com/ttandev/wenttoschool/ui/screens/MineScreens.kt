@@ -59,6 +59,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +91,7 @@ import com.ttandev.wenttoschool.academic.AcademicUiState
 import com.ttandev.wenttoschool.academic.AppAppearance
 import com.ttandev.wenttoschool.core.GitHubUpdater
 import com.ttandev.wenttoschool.core.UpdateCheckResult
+import com.ttandev.wenttoschool.ecard.EcardUiState
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.shower.ShowerUiState
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
@@ -234,13 +236,19 @@ fun MineScreen(
 fun AccountManagementScreen(
     academicState: AcademicUiState,
     showerState: ShowerUiState,
+    ecardState: EcardUiState,
     onOpenJwxtLogin: () -> Unit,
     onLogoutJwxt: () -> Unit,
     onOpenQuzhiLogin: () -> Unit,
     onLogoutQuzhi: () -> Unit,
+    onOpenEcardLogin: () -> Unit,
+    onUpdateEcardRoom: (String) -> Unit,
+    onLogoutEcard: () -> Unit,
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
+    var showRoomDialog by remember { mutableStateOf(false) }
+    var roomDraft by remember { mutableStateOf("") }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -314,8 +322,78 @@ fun AccountManagementScreen(
                     )
                 }
             }
+
+            InsetGroupedSection(title = "缴费一卡通账号") {
+                if (ecardState.isLoggedIn) {
+                    InsetGroupedRow(
+                        title = ecardState.username,
+                        subtitle = "已登录缴费一卡通",
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = colors.accentOrange,
+                        showChevron = false
+                    )
+                    InsetGroupedRow(
+                        title = "切换宿舍",
+                        value = ecardState.roomNo.ifEmpty { "未设置" },
+                        onClick = {
+                            roomDraft = ecardState.roomNo
+                            showRoomDialog = true
+                        }
+                    )
+                    InsetGroupedRow(
+                        title = "退出缴费一卡通",
+                        titleColor = colors.accentRed,
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = colors.accentRed,
+                        showChevron = false,
+                        showDivider = false,
+                        onClick = onLogoutEcard
+                    )
+                } else {
+                    InsetGroupedRow(
+                        title = "登录缴费一卡通系统",
+                        subtitle = "查询宿舍实时剩余电量",
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = colors.accentOrange,
+                        showDivider = false,
+                        onClick = onOpenEcardLogin
+                    )
+                }
+            }
             Spacer(Modifier.height(100.dp))
         }
+    }
+
+    if (showRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { showRoomDialog = false },
+            title = { Text("切换宿舍", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
+                    OutlinedTextField(
+                        value = roomDraft,
+                        onValueChange = { roomDraft = it },
+                        placeholder = { Text("如 1-101") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val r = roomDraft.trim()
+                        showRoomDialog = false
+                        if (r.isNotEmpty()) onUpdateEcardRoom(r)
+                    },
+                    enabled = roomDraft.isNotBlank()
+                ) { Text("保存并查询") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRoomDialog = false }) { Text("取消") }
+            }
+        )
     }
 }
 

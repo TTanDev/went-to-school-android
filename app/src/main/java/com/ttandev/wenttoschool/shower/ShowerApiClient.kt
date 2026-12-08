@@ -192,6 +192,10 @@ class ShowerApiClient(private val session: ShowerSession) {
         decode<WalletData>(get("/account/wallet", tag = "wallet")).data
     }.getOrNull()
 
+    /** 主动挤号探测：不吞掉 Unauthorized / Business 异常 */
+    suspend fun probeWallet(): WalletData? =
+        decode<WalletData>(get("/account/wallet", tag = "kickProbe")).data
+
     suspend fun loadCampusInfo(): ApiResponse<CampusUserInfo>? = runCatching {
         decodeShell<CampusUserInfo>(get("/settlement/campus/userInfo", tag = "campus"))
     }.getOrNull()

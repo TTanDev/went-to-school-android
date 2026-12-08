@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,11 +33,15 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,12 +60,30 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ttandev.wenttoschool.academic.AcademicUiState
+import com.ttandev.wenttoschool.academic.ExamEntry
+import com.ttandev.wenttoschool.academic.GradeCourse
+import com.ttandev.wenttoschool.academic.GradeTerm
 import com.ttandev.wenttoschool.ui.theme.GlassPillBadge
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+
+private enum class GradeCategoryFilter(val label: String) {
+    ALL("全部"),
+    PUBLIC("公共课"),
+    MAJOR("专业课"),
+    REQUIRED("必修"),
+    ELECTIVE("选修")
+}
+
+private enum class GradeSortMode(val label: String) {
+    DEFAULT("默认顺序"),
+    SCORE_DESC("成绩从高到低"),
+    SCORE_ASC("成绩从低到高"),
+    CREDIT_DESC("学分从高到低")
+}
 
 @Composable
 fun GradesScreen(
@@ -66,97 +92,486 @@ fun GradesScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
+    val grades = state.grades
+    var selectedTerm by remember { mutableStateOf("全部") }
+    var selectedCategory by remember { mutableStateOf(GradeCategoryFilter.ALL) }
+    var sortMode by remember { mutableStateOf(GradeSortMode.DEFAULT) }
+    var onlyFailed by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var termMenuExpanded by remember { mutableStateOf(false) }
+    var selectedCourse by remember { mutableStateOf<GradeCourse?>(null) }
+
     LaunchedEffect(Unit) {
         if (state.grades == null && state.isLoggedIn && !state.isRefreshingGrades) {
             onRefresh()
         }
     }
 
-    Column(
+    val termOptions = remember(grades) {
+        if (grades == null) listOf("全部") else listOf("全部") + grades.terms.reversed().map { it.name }
+    }
+
+    val filteredTerms = remember(grades, selectedTerm, selectedCategory, sortMode, onlyFailed) {
+        if (grades == null) return@remember emptyList<GradeTerm>()
+        val base = if (selectedTerm == "全部") grades.terms.reversed() else grades.terms.filter { it.name == selectedTerm }
+        base.mapNotNull { term ->
+            val filtered = term.courses.filter { c ->
+                if (onlyFailed && c.isPassing) return@filter false
+                when (selectedCategory) {
+                    GradeCategoryFilter.ALL -> true
+                    GradeCategoryFilter.PUBLIC -> c.category.contains("公共")
+                    GradeCategoryFilter.MAJOR -> c.category.contains("专业")
+                    GradeCategoryFilter.REQUIRED -> c.category.contains("必修")
+                    GradeCategoryFilter.ELECTIVE -> c.category.contains("选修") || c.category.contains("限选") || c.category.contains("任选")
+                }
+            }
+            val sorted = when (sortMode) {
+                GradeSortMode.DEFAULT -> filtered
+                GradeSortMode.SCORE_DESC -> filtered.sortedByDescending { it.scoreValue ?: -1.0 }
+                GradeSortMode.SCORE_ASC -> filtered.sortedBy { it.scoreValue ?: 999.0 }
+                GradeSortMode.CREDIT_DESC -> filtered.sortedByDescending { it.credit }
+            }
+            if (sorted.isEmpty()) null else GradeTerm(name = term.name, courses = sorted, summary = term.summary)
+        }
+    }
+
+    val hasActiveSortOrFail = onlyFailed || sortMode != GradeSortMode.DEFAULT
+    val localBackdrop = rememberLayerBackdrop()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(
-            title = "学业成绩",
-            onBack = onBack,
-            trailing = {
-                LiquidGlassPill(
-                    onClick = { if (!state.isRefreshingGrades) onRefresh() },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    if (state.isRefreshingGrades) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-        )
-
-        val grades = state.grades
-        if (grades == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = if (state.isRefreshingGrades) "正在同步学业成绩…" else "暂无学业成绩，点击右上角刷新",
-                    color = colors.secondaryText
-                )
-            }
-            return
-        }
-
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .layerBackdrop(localBackdrop)
         ) {
-            grades.primarySummary?.let { summary ->
-                item {
-                    Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(18.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+            IosGlassTopBar(
+                title = "学业成绩",
+                onBack = onBack,
+                trailing = {
+                    if (grades != null) {
+                        LiquidGlassPill(
+                            onClick = { sortMenuExpanded = !sortMenuExpanded },
+                            shape = CircleShape
                         ) {
-                            SummaryStat("平均绩点", "%.2f".format(summary.gpa))
-                            SummaryStat("加权平均", "%.2f".format(summary.weighted))
-                            SummaryStat("已获学分", "%.1f".format(summary.earnedCredits))
-                            SummaryStat("总门数", "${summary.totalCourses}")
-                        }
-                    }
-                }
-            }
-
-            items(grades.terms.reversed(), key = { it.id }) { term ->
-                InsetGroupedSection(title = term.name) {
-                    term.courses.forEachIndexed { idx, course ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(course.name, color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                if (hasActiveSortOrFail) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accentBlue)
+                                    )
+                                }
                                 Text(
-                                    "${course.majorCategory} · ${course.credit} 学分 · 绩点 ${"%.2f".format(course.gpa)}",
-                                    color = colors.secondaryText,
-                                    fontSize = 12.sp
+                                    text = "排序",
+                                    color = if (hasActiveSortOrFail) colors.accentBlue else colors.primaryText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            Text(
-                                text = course.displayScore,
-                                color = if (course.isPassing) colors.accentBlue else colors.accentRed,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
-                        if (idx < term.courses.lastIndex) {
-                            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(0.5.dp).background(colors.separator))
+                    }
+                    LiquidGlassPill(
+                        onClick = { if (!state.isRefreshingGrades) onRefresh() },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        if (state.isRefreshingGrades) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            )
+
+            if (grades == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (state.isRefreshingGrades) "正在同步学业成绩…" else "暂无学业成绩，点击右上角刷新",
+                        color = colors.secondaryText
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    grades.primarySummary?.let { summary ->
+                        item {
+                            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    SummaryStat("平均绩点", "%.2f".format(summary.gpa))
+                                    SummaryStat("加权平均", "%.2f".format(summary.weighted))
+                                    SummaryStat("已获学分", "%.1f".format(summary.earnedCredits))
+                                    SummaryStat("总门数", "${summary.totalCourses}")
+                                }
+                            }
+                        }
+                    }
+
+                    // 学期筛选（展开式液态玻璃菜单）+ 课程类别筛选
+                    item {
+                        Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            sortMenuExpanded = false
+                                            termMenuExpanded = !termMenuExpanded
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "学期",
+                                        color = colors.primaryText,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = selectedTerm,
+                                        color = colors.accentBlue,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.UnfoldMore,
+                                        contentDescription = "选择学期",
+                                        tint = colors.accentBlue,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                HorizontalDivider(
+                                    color = colors.separator,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    GradeCategoryFilter.entries.forEach { cat ->
+                                        FilterChipPill(
+                                            label = cat.label,
+                                            selected = selectedCategory == cat,
+                                            onClick = { selectedCategory = cat }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredTerms.isEmpty()) {
+                        item {
+                            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("当前筛选条件下没有课程成绩", color = colors.secondaryText, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    } else {
+                        items(filteredTerms, key = { it.id }) { term ->
+                            InsetGroupedSection(title = "${term.name} · ${term.courses.size} 门") {
+                                term.courses.forEachIndexed { idx, course ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { selectedCourse = course }
+                                            .padding(horizontal = 18.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(course.name, color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                "${course.majorCategory} · ${course.credit} 学分 · 绩点 ${"%.2f".format(course.gpa)}",
+                                                color = colors.secondaryText,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = course.displayScore,
+                                            color = if (course.isPassing) colors.accentBlue else colors.accentRed,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (idx < term.courses.lastIndex) {
+                                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(0.5.dp).background(colors.separator))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(100.dp)) }
+                }
+            }
+        }
+
+        // 右上角自定义液态玻璃排序与筛选浮窗（零原生 DropdownMenu）
+        if (sortMenuExpanded || termMenuExpanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        sortMenuExpanded = false
+                        termMenuExpanded = false
+                    }
+            )
+        }
+        // 学期展开菜单（与右上角排序菜单共用同款自定义液态玻璃组件）
+        AnimatedVisibility(
+            visible = termMenuExpanded,
+            enter = fadeIn(tween(130)) + scaleIn(
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            ),
+            exit = fadeOut(tween(110)) + scaleOut(
+                animationSpec = tween(110),
+                targetScale = 0.9f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 215.dp, end = 24.dp)
+        ) {
+            LiquidGlassBox(
+                backdrop = localBackdrop,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.width(230.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    termOptions.forEachIndexed { idx, termName ->
+                        val active = selectedTerm == termName
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedTerm = termName
+                                    termMenuExpanded = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = termName,
+                                color = if (active) colors.accentBlue else colors.primaryText,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (active) {
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.accentBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (idx < termOptions.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.separator,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(100.dp)) }
         }
+        AnimatedVisibility(
+            visible = sortMenuExpanded,
+            enter = fadeIn(tween(130)) + scaleIn(
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            ),
+            exit = fadeOut(tween(110)) + scaleOut(
+                animationSpec = tween(110),
+                targetScale = 0.9f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 104.dp, end = 16.dp)
+        ) {
+            LiquidGlassBox(
+                backdrop = localBackdrop,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.width(210.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    GradeSortMode.entries.forEachIndexed { idx, mode ->
+                        val active = sortMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    sortMode = mode
+                                    sortMenuExpanded = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (active) colors.accentBlue else colors.primaryText,
+                                fontSize = 15.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (active) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.accentBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (idx < GradeSortMode.entries.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.separator,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        color = colors.separator,
+                        thickness = 1.dp,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onlyFailed = !onlyFailed
+                                sortMenuExpanded = false
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "只看不及格",
+                            color = if (onlyFailed) colors.accentRed else colors.primaryText,
+                            fontSize = 15.sp,
+                            fontWeight = if (onlyFailed) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (onlyFailed) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.accentRed,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        selectedCourse?.let { c ->
+            AlertDialog(
+                onDismissRequest = { selectedCourse = null },
+                title = { Text(c.name, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailInfoRow("成绩", c.displayScore)
+                        DetailInfoRow("绩点", "%.2f".format(c.gpa))
+                        DetailInfoRow("学分绩点", "%.2f".format(c.creditGpa))
+                        DetailInfoRow("学分", "${c.credit}")
+                        DetailInfoRow("已获学分", "${c.earnedCredit}")
+                        if (c.hours > 0) DetailInfoRow("总学时", "${c.hours}")
+                        if (c.code.isNotBlank()) DetailInfoRow("课程代码", c.code)
+                        if (c.termName.isNotBlank()) DetailInfoRow("开课学期", c.termName)
+                        if (c.category.isNotBlank()) DetailInfoRow("课程类别", c.category)
+                        if (c.nature.isNotBlank()) DetailInfoRow("课程性质", c.nature)
+                        if (c.examType.isNotBlank()) DetailInfoRow("考核方式", c.examType)
+                        if (c.acquireType.isNotBlank()) DetailInfoRow("取得方式", c.acquireType)
+                        if (c.note.isNotBlank()) DetailInfoRow("备注", c.note)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedCourse = null }) { Text("关闭") }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(label: String, value: String) {
+    val colors = LocalWtsColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, color = colors.secondaryText, fontSize = 13.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(value, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun FilterChipPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalWtsColors.current
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) colors.accentBlue else colors.groupedBackground
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else colors.primaryText,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -182,6 +597,7 @@ fun ExamsScreen(
         mutableStateOf(schedule?.latestTerm?.xnxq ?: schedule?.availableTerms?.firstOrNull()?.code)
     }
     var termMenuExpanded by remember { mutableStateOf(false) }
+    var selectedExam by remember { mutableStateOf<ExamEntry?>(null) }
 
     LaunchedEffect(Unit) {
         if (state.exams == null && state.isLoggedIn && !state.isRefreshingExams) {
@@ -268,7 +684,12 @@ fun ExamsScreen(
                             else -> colors.accentBlue
                         }
 
-                        Surface(shape = RoundedCornerShape(20.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            onClick = { selectedExam = exam },
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.cardBackground,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     Text(
@@ -374,6 +795,35 @@ fun ExamsScreen(
                     }
                 }
             }
+        }
+
+        selectedExam?.let { e ->
+            AlertDialog(
+                onDismissRequest = { selectedExam = null },
+                title = { Text(e.courseName, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (e.roundName.isNotBlank()) DetailInfoRow("考试轮次", e.roundName)
+                        DetailInfoRow("考试时间", e.formattedTimeLine)
+                        if (e.rawTime.isNotBlank() && e.rawTime != e.formattedTimeLine) {
+                            DetailInfoRow("原始时间", e.rawTime)
+                        }
+                        DetailInfoRow("考场地点", e.formattedLocation)
+                        DetailInfoRow("座位号", e.seat ?: "未公布")
+                        if (e.credit > 0) DetailInfoRow("学分", "${e.credit}")
+                        if (e.courseCode.isNotBlank()) DetailInfoRow("课程代码", e.courseCode)
+                        if (e.campus.isNotBlank()) DetailInfoRow("校区", e.campus)
+                        if (e.building.isNotBlank()) DetailInfoRow("教学楼", e.building)
+                        if (e.room.isNotBlank()) DetailInfoRow("考场教室", e.room)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedExam = null }) { Text("关闭") }
+                }
+            )
         }
     }
 }
