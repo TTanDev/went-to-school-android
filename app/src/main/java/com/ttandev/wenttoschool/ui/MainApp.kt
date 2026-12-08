@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,12 +52,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.academic.AcademicStore
+import com.ttandev.wenttoschool.core.GitHubUpdater
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.screens.AccountManagementScreen
 import com.ttandev.wenttoschool.ui.screens.ActiveShowerScreen
@@ -110,6 +117,9 @@ fun MainApp(
 ) {
     val academicState by academicStore.state.collectAsState()
     val showerState by showerStore.state.collectAsState()
+    val updateState by GitHubUpdater.state.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -137,6 +147,27 @@ fun MainApp(
         }
         if (showerState.isLoggedIn) {
             launch { showerStore.refreshAll() }
+        }
+        launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+    }
+
+    // 前台恢复与常驻前台时静默轮询新版本（与教务静默刷新同频，15 分钟节流）
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30L * 60L * 1000L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                GitHubUpdater.checkSilentlyIfNeeded(context)
+            }
         }
     }
 
@@ -301,6 +332,7 @@ fun MainApp(
                                     else -> MineScreen(
                                         academicState = academicState,
                                         showerState = showerState,
+                                        hasAvailableUpdate = updateState.hasAvailableUpdate,
                                         onRefreshAcademicAll = {
                                             if (academicState.isLoggedIn) scope.launch { academicStore.refreshAll() }
                                             else push(AppRoute.JWXT_LOGIN)
@@ -363,12 +395,23 @@ fun MainApp(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = item.title,
-                                        tint = tint,
-                                        modifier = Modifier.size(23.dp)
-                                    )
+                                    Box {
+                                        Icon(
+                                            imageVector = item.icon,
+                                            contentDescription = item.title,
+                                            tint = tint,
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                        if (index == 2 && updateState.hasAvailableUpdate) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFFF3B30))
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = item.title,
                                         color = tint,
@@ -442,6 +485,18 @@ fun MainApp(
                 text = { Text(msg) },
                 confirmButton = {
                     TextButton(onClick = { academicStore.clearRefreshResult() }) { Text("好") }
+                }
+            )
+        }
+
+        if (updateState.showPopupOnce && updateState.displayLatestVersion != null) {
+            val latestVer = updateState.displayLatestVersion!!
+            AlertDialog(
+                onDismissRequest = { GitHubUpdater.markPopupRead(context) },
+                title = { Text("发现新版本 v$latestVer", fontWeight = FontWeight.Bold) },
+                text = { Text("当前版本为 v${BuildConfig.VERSION_NAME}，前往「我的 → 版本」可查看更新详情。") },
+                confirmButton = {
+                    TextButton(onClick = { GitHubUpdater.markPopupRead(context) }) { Text("知道了") }
                 }
             )
         }

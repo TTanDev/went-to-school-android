@@ -111,6 +111,7 @@ import java.util.Locale
 fun MineScreen(
     academicState: AcademicUiState,
     showerState: ShowerUiState,
+    hasAvailableUpdate: Boolean = false,
     onRefreshAcademicAll: () -> Unit,
     onOpenAccountManagement: () -> Unit,
     onOpenDetailedSettings: () -> Unit,
@@ -200,11 +201,30 @@ fun MineScreen(
             )
             InsetGroupedRow(
                 title = "版本",
-                value = "v${BuildConfig.VERSION_NAME}",
                 icon = Icons.Rounded.Info,
                 iconTint = colors.accentBlue,
                 showDivider = false,
-                onClick = onOpenVersion
+                onClick = onOpenVersion,
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (hasAvailableUpdate) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentRed)
+                            )
+                        }
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            color = colors.secondaryText,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
             )
         }
     }
@@ -772,8 +792,12 @@ fun VersionScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     var checking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<UpdateCheckResult?>(null) }
-    var statusText by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf(GitHubUpdater.state.value.latestAvailable) }
+    var statusText by remember {
+        mutableStateOf(
+            GitHubUpdater.state.value.displayLatestVersion?.let { "发现新版本 v$it" }
+        )
+    }
     var downloading by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -841,6 +865,7 @@ fun VersionScreen(onBack: () -> Unit) {
                                 val res = GitHubUpdater.checkLatest()
                                 checking = false
                                 res.onSuccess { info ->
+                                    GitHubUpdater.applyCheckResult(context, info, allowPopup = false)
                                     result = info
                                     statusText = if (info.hasUpdate) {
                                         "发现新版本 v${info.latestVersion}"

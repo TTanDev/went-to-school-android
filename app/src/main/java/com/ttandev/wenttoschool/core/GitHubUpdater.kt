@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.ttandev.wenttoschool.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -40,12 +43,27 @@ data class UpdateCheckResult(
     val apkDownloadUrl: String?
 )
 
+data class UpdateUiState(
+    val latestAvailable: UpdateCheckResult? = null,
+    val cachedAvailableVersion: String? = null,
+    val showPopupOnce: Boolean = false
+) {
+    val hasAvailableUpdate: Boolean
+        get() = latestAvailable?.hasUpdate == true || !cachedAvailableVersion.isNullOrBlank()
+    val displayLatestVersion: String?
+        get() = latestAvailable?.latestVersion ?: cachedAvailableVersion
+}
+
 /**
  * GitHub Release 更新检测 + 安卓端直接下载 APK 并通过 FileProvider 调起系统安装。
  */
 object GitHubUpdater {
     const val REPO = "TTanDev/went-to-school-android"
     private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val PREFS_NAME = "wts_update_prefs"
+    private const val KEY_PROMPTED_VERSION = "prompted_version"
+    private const val KEY_CACHED_VERSION = "cached_available_version"
+    private const val MIN_SILENT_INTERVAL_MS = 15L * 60L * 1000L
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -53,6 +71,73 @@ object GitHubUpdater {
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    private val _state = MutableStateFlow(UpdateUiState())
+    val state: StateFlow<UpdateUiState> = _state.asStateFlow()
+
+    @Volatile
+    private var lastSilentCheckAtMs: Long = 0L
+
+    @Volatile
+    private var silentChecking: Boolean = false
+
+    fun hydrateCachedState(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val cached = prefs.getString(KEY_CACHED_VERSION, null)?.trim().orEmpty()
+        if (cached.isNotEmpty() && isNewer(cached, BuildConfig.VERSION_NAME)) {
+            if (_state.value.cachedAvailableVersion != cached) {
+                _state.value = _state.value.copy(cachedAvailableVersion = cached)
+            }
+        } else if (cached.isNotEmpty()) {
+            prefs.edit().remove(KEY_CACHED_VERSION).apply()
+            _state.value = _state.value.copy(latestAvailable = null, cachedAvailableVersion = null, showPopupOnce = false)
+        }
+    }
+
+    suspend fun checkSilentlyIfNeeded(context: Context, force: Boolean = false) {
+        hydrateCachedState(context)
+        val now = System.currentTimeMillis()
+        if (silentChecking) return
+        if (!force && now - lastSilentCheckAtMs < MIN_SILENT_INTERVAL_MS) return
+        silentChecking = true
+        lastSilentCheckAtMs = now
+        try {
+            val res = checkLatest()
+            res.onSuccess { info ->
+                applyCheckResult(context, info, allowPopup = true)
+            }
+        } finally {
+            silentChecking = false
+        }
+    }
+
+    fun applyCheckResult(context: Context, info: UpdateCheckResult, allowPopup: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (info.hasUpdate) {
+            prefs.edit().putString(KEY_CACHED_VERSION, info.latestVersion).apply()
+            val prompted = prefs.getString(KEY_PROMPTED_VERSION, null)
+            val shouldPopup = allowPopup && prompted != info.latestVersion
+            _state.value = UpdateUiState(
+                latestAvailable = info,
+                cachedAvailableVersion = info.latestVersion,
+                showPopupOnce = shouldPopup || _state.value.showPopupOnce
+            )
+        } else {
+            prefs.edit().remove(KEY_CACHED_VERSION).apply()
+            _state.value = UpdateUiState()
+        }
+    }
+
+    fun markPopupRead(context: Context) {
+        val ver = _state.value.displayLatestVersion
+        if (!ver.isNullOrBlank()) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PROMPTED_VERSION, ver)
+                .apply()
+        }
+        _state.value = _state.value.copy(showPopupOnce = false)
+    }
 
     suspend fun checkLatest(): Result<UpdateCheckResult> = withContext(Dispatchers.IO) {
         runCatching {
