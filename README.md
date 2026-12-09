@@ -10,14 +10,17 @@
 
 [![Platform](https://img.shields.io/badge/Android-10%2B%20(API%2029–36)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3%20%2B%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-android?style=flat-square&label=Version&color=2EA043)](https://github.com/TTanDev/went-to-school-android/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/TTanDev/went-to-school-android?style=flat-square&label=GitHub&color=2EA043)](https://github.com/TTanDev/went-to-school-android/releases/latest)
+[![Gitee 镜像](https://img.shields.io/badge/Gitee-国内镜像-C71D23?style=flat-square&logo=gitee&logoColor=white)](https://gitee.com/TTan-Dev/went-to-school-android)
 [![iOS 版](https://img.shields.io/badge/iOS%20版-went--to--school--ios-111111?style=flat-square&logo=apple)](https://github.com/TTanDev/went-to-school-ios)
 
 [为什么做它](#-为什么做它) · [核心功能](#-核心功能) · [架构与源码地图](#-架构与源码地图) · [隐私与数据存储](#-隐私与数据存储) · [安装与构建](#-安装与构建) · [常见问题](#-常见问题) · [致谢与声明](#-致谢与声明)
 
 </div>
 
-> 🍎 **正在使用 iPhone？** 本项目同时提供原生 Swift iOS 版本：[**`TTanDev/went-to-school-ios`**](https://github.com/TTanDev/went-to-school-ios)
+> 🍎 **正在使用 iPhone？** 本项目同时提供原生 Swift iOS 版本：[**GitHub**](https://github.com/TTanDev/went-to-school-ios) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-ios)
+>
+> 🚀 **国内访问慢？** 本仓库同步托管于 Gitee：[**`TTan-Dev/went-to-school-android`**](https://gitee.com/TTan-Dev/went-to-school-android)
 
 ---
 
@@ -101,7 +104,7 @@ flowchart LR
 
 ### 方式一：下载 Release APK 直接安装（推荐）
 
-1. 前往 [**Releases**](https://github.com/TTanDev/went-to-school-android/releases/latest) 下载最新的 `WentToSchool-x.x.x.apk` 安装。
+1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-android/releases/latest) 或 [**Gitee Releases（国内高速）**](https://gitee.com/TTan-Dev/went-to-school-android/releases) 下载最新的 `WentToSchool-x.x.x.apk` 安装。
 2. 后续新版本可直接在 App 内 **「我的 → 版本 → 检查更新」** 一键下载并调起系统覆盖安装。
 
 ### 方式二：从源码编译（JDK 17 / Android SDK 36）
@@ -151,7 +154,7 @@ cd went-to-school-android
 
 - 校园洗浴模块「洗刷刷」（趣智校园第三方客户端）源于并致谢开源项目 [**`yehu-imei/linyu`**](https://github.com/yehu-imei/linyu) 与 [**`yehu-imei/linyu-ios`**](https://github.com/yehu-imei/linyu-ios)（MIT License），衷心感谢上游作者的开源贡献。
 - 液态玻璃渲染效果基于开源库 [**`Kyant0/AndroidLiquidGlass`**](https://github.com/Kyant0/AndroidLiquidGlass)。
-- iOS 原生版本：[**`TTanDev/went-to-school-ios`**](https://github.com/TTanDev/went-to-school-ios)。
+- iOS 原生版本：[**GitHub**](https://github.com/TTanDev/went-to-school-ios) · [**Gitee（国内镜像）**](https://gitee.com/TTan-Dev/went-to-school-ios)。
 - 本项目为学生自用第三方客户端，与广西制造工程职业技术学院官方及趣智校园官方无任何隶属关系。
 
 <div align="right">
