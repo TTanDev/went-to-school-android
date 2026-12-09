@@ -307,8 +307,7 @@ fun LifeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("宿舍电费", color = colors.primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         val sub = if (ecardState.isLoggedIn) {
-                            ecardState.reading?.roomDisplayName
-                                ?: if (ecardState.roomNo.isEmpty()) "尚未设置宿舍号" else "宿舍 ${ecardState.roomNo}"
+                            if (ecardState.roomNo.isEmpty()) "尚未设置宿舍号" else "宿舍 ${ecardState.roomNo}"
                         } else {
                             "直连学校缴费一卡通，随时查看宿舍剩余电量"
                         }

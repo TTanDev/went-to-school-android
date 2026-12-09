@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.ttandev.wenttoschool.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -59,6 +62,8 @@ data class UpdateUiState(
  */
 object GitHubUpdater {
     const val REPO = "TTanDev/went-to-school-android"
+    const val OSS_MIRROR_1_URL =
+        "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/app-release.apk"
     private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val PREFS_NAME = "wts_update_prefs"
     private const val KEY_PROMPTED_VERSION = "prompted_version"
@@ -80,6 +85,20 @@ object GitHubUpdater {
 
     @Volatile
     private var silentChecking: Boolean = false
+
+    @Volatile
+    private var activeDownloadCall: Call? = null
+
+    fun cancelActiveDownload(context: Context) {
+        activeDownloadCall?.cancel()
+        activeDownloadCall = null
+        runCatching {
+            val dir = File(context.cacheDir, "updates")
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
 
     fun hydrateCachedState(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -182,29 +201,47 @@ object GitHubUpdater {
         version: String,
         onProgress: (Float) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val outFile = File(dir, "WentToSchool-$version.apk")
-            val req = Request.Builder().url(url).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IllegalStateException("下载失败（HTTP ${resp.code}）")
-                val body = resp.body ?: throw IllegalStateException("下载内容为空")
-                val total = body.contentLength()
-                body.byteStream().use { input ->
-                    outFile.outputStream().use { output ->
-                        val buf = ByteArray(8192)
-                        var downloaded = 0L
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            output.write(buf, 0, read)
-                            downloaded += read
-                            if (total > 0) {
-                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val tmpFile = File(dir, "WentToSchool-$version.apk.tmp")
+        val outFile = File(dir, "WentToSchool-$version.apk")
+        try {
+            if (tmpFile.exists()) tmpFile.delete()
+            val req = Request.Builder()
+                .url(url)
+                .header("Cache-Control", "no-cache")
+                .build()
+            val call = client.newCall(req)
+            activeDownloadCall = call
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) throw IllegalStateException("下载失败（HTTP ${resp.code}）")
+                    val body = resp.body ?: throw IllegalStateException("下载内容为空")
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        tmpFile.outputStream().use { output ->
+                            val buf = ByteArray(8192)
+                            var downloaded = 0L
+                            while (true) {
+                                ensureActive()
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                if (total > 0) {
+                                    onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                                }
                             }
                         }
                     }
                 }
+            } finally {
+                if (activeDownloadCall === call) activeDownloadCall = null
+            }
+            ensureActive()
+            if (outFile.exists()) outFile.delete()
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
             }
             val uri: Uri = FileProvider.getUriForFile(
                 context,
@@ -217,6 +254,14 @@ object GitHubUpdater {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            runCatching { tmpFile.delete() }
+            runCatching { outFile.delete() }
+            throw ce
+        } catch (t: Throwable) {
+            runCatching { tmpFile.delete() }
+            Result.failure(t)
         }
     }
 

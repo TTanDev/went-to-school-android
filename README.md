@@ -104,7 +104,7 @@ flowchart LR
 
 ### 方式一：下载 Release APK 直接安装（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-android/releases/latest) 或 [**Gitee Releases（国内高速）**](https://gitee.com/TTan-Dev/went-to-school-android/releases) 下载最新的 `WentToSchool-x.x.x.apk` 安装。
+1. 前往 [**GitHub Releases**](https://github.com/TTanDev/went-to-school-android/releases/latest) 下载最新的 `WentToSchool-x.x.x.apk` 安装。
 2. 后续新版本可直接在 App 内 **「我的 → 版本 → 检查更新」** 一键下载并调起系统覆盖安装。
 
 ### 方式二：从源码编译（JDK 17 / Android SDK 36）

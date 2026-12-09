@@ -100,6 +100,8 @@ import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.IosSwitch
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
@@ -877,7 +879,9 @@ fun VersionScreen(onBack: () -> Unit) {
         )
     }
     var downloading by remember { mutableStateOf(false) }
+    var downloadSourceLabel by remember { mutableStateOf("") }
     var progress by remember { mutableFloatStateOf(0f) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     Column(
         modifier = Modifier
@@ -971,41 +975,81 @@ fun VersionScreen(onBack: () -> Unit) {
                         }
                         if (downloading) {
                             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                            Text("正在下载安装包 ${(progress * 100).toInt()}%…", color = colors.secondaryText, fontSize = 12.sp)
-                        } else if (!update.apkDownloadUrl.isNullOrEmpty()) {
-                            Button(
+                            Text(
+                                text = "正在通过${downloadSourceLabel}下载 ${(progress * 100).toInt()}%…",
+                                color = colors.secondaryText,
+                                fontSize = 12.sp
+                            )
+                            OutlinedButton(
                                 onClick = {
-                                    downloading = true
+                                    downloadJob?.cancel()
+                                    downloadJob = null
+                                    GitHubUpdater.cancelActiveDownload(context)
+                                    downloading = false
                                     progress = 0f
-                                    scope.launch {
+                                    statusText = "已取消更新，未完成的安装包缓存已清理"
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("取消更新", color = colors.accentRed)
+                            }
+                        } else {
+                            fun startDownload(url: String, sourceLabel: String) {
+                                downloading = true
+                                downloadSourceLabel = sourceLabel
+                                progress = 0f
+                                statusText = "正在通过${sourceLabel}下载 v${update.latestVersion}…"
+                                downloadJob = scope.launch {
+                                    try {
                                         val dl = GitHubUpdater.downloadAndInstallApk(
                                             context = context,
-                                            url = update.apkDownloadUrl,
+                                            url = url,
                                             version = update.latestVersion,
                                             onProgress = { progress = it }
                                         )
                                         downloading = false
+                                        downloadJob = null
                                         dl.onFailure { statusText = "下载/安装失败：${it.message}" }
+                                    } catch (_: CancellationException) {
+                                        downloading = false
+                                        downloadJob = null
                                     }
-                                },
+                                }
+                            }
+
+                            Button(
+                                onClick = { startDownload(GitHubUpdater.OSS_MIRROR_1_URL, "国内高速更新 1") },
                                 shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("下载并安装 APK")
+                                Text("国内高速更新 1")
                             }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
-                                    }
-                                },
-                                shape = CircleShape,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("前往 GitHub Release 页面")
+
+                            if (!update.apkDownloadUrl.isNullOrEmpty()) {
+                                OutlinedButton(
+                                    onClick = { startDownload(update.apkDownloadUrl, "GitHub 更新") },
+                                    shape = CircleShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("GitHub 更新")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("前往 GitHub Release 页面")
+                                }
                             }
                         }
                     }

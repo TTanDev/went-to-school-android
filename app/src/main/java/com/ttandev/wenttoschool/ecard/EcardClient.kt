@@ -286,14 +286,9 @@ class EcardClient(initialCookies: Map<String, Map<String, String>> = emptyMap())
         val first = deviceInfo?.firstOrNull() as? JsonObject
         val unitValue = first?.str("unitValue")?.trim().orEmpty()
         if (unitValue.isNotEmpty()) {
-            val nameTitle = first?.str("nameTitle")?.trim().orEmpty()
             val nameValue = first?.str("nameValue")?.trim().orEmpty()
             val unitTitle = first?.str("unitTitle")?.trim().orEmpty().ifEmpty { "剩余电量" }
-            val displayName = when {
-                nameTitle.isNotEmpty() -> nameTitle
-                nameValue.isNotEmpty() -> nameValue
-                else -> trimmed
-            }
+            val displayName = nameValue.ifEmpty { trimmed }
             return ElectricityReading(
                 roomNo = trimmed,
                 roomDisplayName = displayName,
