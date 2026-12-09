@@ -155,14 +155,16 @@ fun MainApp(
         if (showerState.isLoggedIn) {
             launch { showerStore.refreshAll() }
         }
+        launch { ecardStore.refreshSilentlyIfNeeded() }
         launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
     }
 
-    // 前台恢复与常驻前台时静默轮询新版本（15 分钟节流）+ 趣智校园挤号检测（立即探测 + 每 25 秒轮询）
+    // 前台恢复与常驻前台时静默轮询新版本、宿舍电费（15 分钟节流）+ 趣智校园挤号检测（立即探测 + 每 25 秒轮询）
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+                scope.launch { ecardStore.refreshSilentlyIfNeeded() }
                 scope.launch { showerStore.probeKickIfLoggedIn() }
             }
         }
@@ -184,7 +186,8 @@ fun MainApp(
         while (true) {
             delay(30L * 60L * 1000L)
             if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                GitHubUpdater.checkSilentlyIfNeeded(context)
+                launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+                launch { ecardStore.refreshSilentlyIfNeeded() }
             }
         }
     }

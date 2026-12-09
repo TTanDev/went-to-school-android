@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 @Serializable
 data class GitHubRelease(
@@ -63,7 +64,7 @@ data class UpdateUiState(
 object GitHubUpdater {
     const val REPO = "TTanDev/went-to-school-android"
     const val OSS_MIRROR_1_URL =
-        "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/app-release.apk"
+        "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/app-release.zip"
     private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val PREFS_NAME = "wts_update_prefs"
     private const val KEY_PROMPTED_VERSION = "prompted_version"
@@ -202,7 +203,8 @@ object GitHubUpdater {
         onProgress: (Float) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val tmpFile = File(dir, "WentToSchool-$version.apk.tmp")
+        val isZip = url.substringBefore('?').endsWith(".zip", ignoreCase = true)
+        val tmpFile = File(dir, if (isZip) "WentToSchool-$version.zip.tmp" else "WentToSchool-$version.apk.tmp")
         val outFile = File(dir, "WentToSchool-$version.apk")
         try {
             if (tmpFile.exists()) tmpFile.delete()
@@ -217,6 +219,7 @@ object GitHubUpdater {
                     if (!resp.isSuccessful) throw IllegalStateException("下载失败（HTTP ${resp.code}）")
                     val body = resp.body ?: throw IllegalStateException("下载内容为空")
                     val total = body.contentLength()
+                    val downloadWeight = if (isZip) 0.92f else 1f
                     body.byteStream().use { input ->
                         tmpFile.outputStream().use { output ->
                             val buf = ByteArray(8192)
@@ -228,7 +231,7 @@ object GitHubUpdater {
                                 output.write(buf, 0, read)
                                 downloaded += read
                                 if (total > 0) {
-                                    onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                                    onProgress(((downloaded.toFloat() / total.toFloat()) * downloadWeight).coerceIn(0f, downloadWeight))
                                 }
                             }
                         }
@@ -239,7 +242,11 @@ object GitHubUpdater {
             }
             ensureActive()
             if (outFile.exists()) outFile.delete()
-            if (!tmpFile.renameTo(outFile)) {
+            if (isZip) {
+                extractApkFromZip(tmpFile, outFile) { ensureActive() }
+                tmpFile.delete()
+                onProgress(1f)
+            } else if (!tmpFile.renameTo(outFile)) {
                 tmpFile.copyTo(outFile, overwrite = true)
                 tmpFile.delete()
             }
@@ -263,6 +270,30 @@ object GitHubUpdater {
             runCatching { tmpFile.delete() }
             Result.failure(t)
         }
+    }
+
+    private fun extractApkFromZip(zipFile: File, outApk: File, checkActive: () -> Unit) {
+        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                checkActive()
+                if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
+                    outApk.outputStream().buffered().use { output ->
+                        val buf = ByteArray(16384)
+                        while (true) {
+                            checkActive()
+                            val read = zis.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                        }
+                    }
+                    return
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        throw IllegalStateException("更新压缩包内未找到 APK 文件")
     }
 
     private fun isNewer(remote: String, current: String): Boolean {

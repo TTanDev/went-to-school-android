@@ -29,6 +29,13 @@ class EcardStore(context: Context) {
 
     private var cachedSession: EcardSession? = null
 
+    @Volatile
+    private var lastSilentRefreshAtMs: Long = 0L
+
+    private companion object {
+        const val MIN_SILENT_INTERVAL_MS = 15L * 60L * 1000L
+    }
+
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<EcardUiState> = _state.asStateFlow()
 
@@ -91,20 +98,30 @@ class EcardStore(context: Context) {
         refresh()
     }
 
-    suspend fun refresh() {
+    suspend fun refreshSilentlyIfNeeded(force: Boolean = false) {
+        val cur = _state.value
+        if (!cur.isLoggedIn || cur.isLoading || cur.roomNo.trim().isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSilentRefreshAtMs < MIN_SILENT_INTERVAL_MS) return
+        lastSilentRefreshAtMs = now
+        refresh(silent = true)
+    }
+
+    suspend fun refresh(silent: Boolean = false) {
         val cur = _state.value
         if (!cur.isLoggedIn || cur.isLoading) return
         val targetRoom = cur.roomNo.trim()
         if (targetRoom.isEmpty()) {
-            _state.update { it.copy(errorMessage = "请先设置宿舍号（如 1-101）") }
+            if (!silent) _state.update { it.copy(errorMessage = "请先设置宿舍号（如 1-101）") }
             return
         }
-        _state.update { it.copy(isLoading = true, errorMessage = null) }
+        _state.update { it.copy(isLoading = true, errorMessage = if (silent) it.errorMessage else null) }
         try {
             val existing = cachedSession
             if (existing != null) {
                 try {
                     val res = EcardClient(existing.cookies).queryElectricity(existing, targetRoom)
+                    lastSilentRefreshAtMs = System.currentTimeMillis()
                     saveReading(res)
                     return
                 } catch (e: EcardException) {
@@ -124,9 +141,15 @@ class EcardStore(context: Context) {
             val session = client.loginAndPrepare(u, p)
             cachedSession = session
             val res = client.queryElectricity(session, targetRoom)
+            lastSilentRefreshAtMs = System.currentTimeMillis()
             saveReading(res)
         } catch (t: Throwable) {
-            _state.update { it.copy(isLoading = false, errorMessage = t.message ?: "查询电量失败") }
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = if (silent && it.reading != null) it.errorMessage else (t.message ?: "查询电量失败")
+                )
+            }
         }
     }
 
