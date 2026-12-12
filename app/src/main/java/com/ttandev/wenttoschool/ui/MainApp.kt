@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.core.GitHubUpdater
+import com.ttandev.wenttoschool.core.SilentRefreshCoordinator
+import com.ttandev.wenttoschool.ecard.EcardQueryMode
 import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.screens.AccountManagementScreen
@@ -128,8 +131,10 @@ fun MainApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val silentRefresh = remember { SilentRefreshCoordinator(academicStore, showerStore, ecardStore) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
 
     fun push(route: AppRoute) {
@@ -138,6 +143,12 @@ fun MainApp(
 
     fun pop() {
         if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
+    }
+
+    /** 「登录缴费一卡通系统」入口：落在登录查询分页，不受上次停留在哪个分页影响；不改当前查询方式 */
+    fun openEcardLogin() {
+        ecardInitialMode = EcardQueryMode.LOGIN
+        push(AppRoute.ECARD_LOGIN)
     }
 
     BackHandler(enabled = backStack.isNotEmpty()) { pop() }
@@ -149,22 +160,21 @@ fun MainApp(
     }
 
     LaunchedEffect(Unit) {
-        if (academicState.isLoggedIn && academicState.silentRefresh) {
-            launch { academicStore.refreshTimetable() }
-        }
         if (showerState.isLoggedIn) {
-            launch { showerStore.refreshAll() }
+            // 余额交给统一静默刷新通道，账单/待补扣/账户资料在这里照常拉取
+            launch { showerStore.refreshAll(refreshWallet = false) }
         }
-        launch { ecardStore.refreshSilentlyIfNeeded() }
-        launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
+        silentRefresh.runIfNeeded()
+        GitHubUpdater.checkSilentlyIfNeeded(context)
     }
 
-    // 前台恢复与常驻前台时静默轮询新版本、宿舍电费（15 分钟节流）+ 趣智校园挤号检测（立即探测 + 每 25 秒轮询）
+    // 前台恢复与常驻前台时走统一静默刷新通道（课表 / 趣智校园余额 / 宿舍电费，15 分钟节流）
+    // + 趣智校园挤号检测（立即探测 + 每 25 秒轮询）+ 新版本检测
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
-                scope.launch { ecardStore.refreshSilentlyIfNeeded() }
+                scope.launch { silentRefresh.runIfNeeded() }
                 scope.launch { showerStore.probeKickIfLoggedIn() }
             }
         }
@@ -187,7 +197,7 @@ fun MainApp(
             delay(30L * 60L * 1000L)
             if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
-                launch { ecardStore.refreshSilentlyIfNeeded() }
+                launch { silentRefresh.runIfNeeded() }
             }
         }
     }
@@ -283,7 +293,9 @@ fun MainApp(
                         AppRoute.QUZHI_LOGIN -> QuzhiLoginScreen(showerStore, onSuccess = { pop() }, onBack = { pop() })
                         AppRoute.ECARD_LOGIN -> EcardLoginScreen(
                             ecardStore = ecardStore,
+                            ecardState = ecardState,
                             defaultUsername = academicState.savedUsername,
+                            initialMode = ecardInitialMode,
                             onOpenResetPassword = { push(AppRoute.ECARD_RESET_WEB) },
                             onSuccess = { pop() },
                             onBack = { pop() }
@@ -315,16 +327,18 @@ fun MainApp(
                             onLogoutJwxt = { academicStore.logout() },
                             onOpenQuzhiLogin = { push(AppRoute.QUZHI_LOGIN) },
                             onLogoutQuzhi = { showerStore.logout() },
-                            onOpenEcardLogin = { push(AppRoute.ECARD_LOGIN) },
+                            onOpenEcardLogin = { openEcardLogin() },
+                            onOpenEcardMode = { ecardInitialMode = null; push(AppRoute.ECARD_LOGIN) },
                             onUpdateEcardRoom = { room -> scope.launch { ecardStore.updateRoomAndQuery(room) } },
-                            onLogoutEcard = { ecardStore.logout() },
                             onBack = { pop() }
                         )
                         AppRoute.DETAILED_SETTINGS -> DetailedSettingsScreen(
                             academicStore = academicStore,
                             showerStore = showerStore,
+                            ecardStore = ecardStore,
                             state = academicState,
                             showerState = showerState,
+                            ecardState = ecardState,
                             backdrop = backdrop,
                             onBack = { pop() }
                         )
@@ -355,7 +369,8 @@ fun MainApp(
                                         onOpenDevices = { push(AppRoute.SHOWER_DEVICES) },
                                         onOpenBills = { push(AppRoute.SHOWER_BILLS) },
                                         onOpenSpendingTrend = { push(AppRoute.SPENDING_TREND) },
-                                        onOpenEcardLogin = { push(AppRoute.ECARD_LOGIN) },
+                                        onOpenEcardLogin = { openEcardLogin() },
+                                        onOpenEcardMode = { ecardInitialMode = null; push(AppRoute.ECARD_LOGIN) },
                                         onRefreshEcard = { scope.launch { ecardStore.refresh() } },
                                         onUpdateEcardRoom = { room -> scope.launch { ecardStore.updateRoomAndQuery(room) } },
                                         onOpenGrades = {

@@ -118,6 +118,11 @@ class ShowerBleController(private val context: Context) {
                     _discovered.value = discoveredMap.values.toList()
                 }
             }
+
+            override fun onScanFailed(errorCode: Int) {
+                AppLog.w("BLE 扫描失败", "errorCode=$errorCode")
+                stopScan()
+            }
         }
         scanCallback = cb
         val settings = ScanSettings.Builder()

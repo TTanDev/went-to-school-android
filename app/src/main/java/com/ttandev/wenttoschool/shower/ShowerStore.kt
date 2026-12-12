@@ -32,6 +32,7 @@ data class ShowerUiState(
     val bleFallbackDevice: DeviceInfo? = null,
     val deductingDate: String? = null,
     val showSpendingTrend: Boolean = true,
+    val silentRefreshBalance: Boolean = true,
     val toastMessage: String? = null,
     val errorMessage: String? = null,
     val kickedReason: String? = null
@@ -50,6 +51,14 @@ class ShowerStore(private val context: Context) {
     val state: StateFlow<ShowerUiState> = _state.asStateFlow()
 
     private val resolvingMacs = mutableSetOf<String>()
+
+    /** 已经成功发过关阀指令的设备：结算失败后重试时不再重复关阀 */
+    private var bleValveClosedSn: String? = null
+
+    private companion object {
+        /** 服务端已受理的结算上传错误码（0 成功，206/209 已结算或重复结算） */
+        val UPLOAD_OK_CODES = setOf(0, 206, 209)
+    }
 
     init {
         ShowerForegroundService.onStopRequested = {
@@ -83,6 +92,24 @@ class ShowerStore(private val context: Context) {
         _state.value = _state.value.copy(showSpendingTrend = enabled)
     }
 
+    fun setSilentRefreshBalance(enabled: Boolean) {
+        prefs.edit().putBoolean("silent_refresh_balance", enabled).apply()
+        _state.value = _state.value.copy(silentRefreshBalance = enabled)
+    }
+
+    /** 只刷新余额，不拉账单；供「打开时静默刷新 · 趣智校园余额」使用 */
+    suspend fun refreshBalanceSilently() {
+        if (!session.current.isLoggedIn || !_state.value.silentRefreshBalance) return
+        val gen = session.generation
+        val wallet = api.loadWallet() ?: return
+        if (session.generation != gen) return
+        val money = wallet.money ?: return
+        prefs.edit().putString("wallet_balance", money.toString()).apply()
+        if (_state.value.walletBalance != money) {
+            _state.value = _state.value.copy(walletBalance = money)
+        }
+    }
+
     private fun loadInitial(): ShowerUiState {
         val s = session.current
         val favorites = prefs.getString("favorite_devices", null)?.let {
@@ -90,13 +117,15 @@ class ShowerStore(private val context: Context) {
         }.orEmpty()
         val wallet = prefs.getString("wallet_balance", null)?.toDoubleOrNull()
         val showTrend = prefs.getBoolean("show_spending_trend", true)
+        val silentBalance = prefs.getBoolean("silent_refresh_balance", true)
         return ShowerUiState(
             isLoggedIn = s.isLoggedIn,
             telephone = s.telephone,
             displayName = s.displayName,
             walletBalance = wallet,
             favoriteDevices = favorites,
-            showSpendingTrend = showTrend
+            showSpendingTrend = showTrend,
+            silentRefreshBalance = silentBalance
         )
     }
 
@@ -143,19 +172,21 @@ class ShowerStore(private val context: Context) {
         ShowerForegroundService.stop(context)
         session.logout()
         resolvingMacs.clear()
+        bleValveClosedSn = null
         prefs.edit().remove("wallet_balance").remove("campus_balance").apply()
         _state.value = ShowerUiState(
             favoriteDevices = _state.value.favoriteDevices,
-            showSpendingTrend = _state.value.showSpendingTrend
+            showSpendingTrend = _state.value.showSpendingTrend,
+            silentRefreshBalance = _state.value.silentRefreshBalance
         )
     }
 
-    suspend fun refreshAll() {
+    suspend fun refreshAll(refreshWallet: Boolean = true) {
         if (!session.current.isLoggedIn) return
         val gen = session.generation
         _state.value = _state.value.copy(isRefreshing = true)
         coroutineScope {
-            val walletDef = async { api.loadWallet() }
+            val walletDef = async { if (refreshWallet) api.loadWallet() else null }
             val billsDef = async { api.loadRecentBills() }
             val unpaidDef = async { api.loadUnpaidBills() }
             val accountDef = async { api.loadAccountInfo() }
@@ -168,9 +199,11 @@ class ShowerStore(private val context: Context) {
             if (session.generation != gen) return@coroutineScope
 
             val walletYuan = wallet?.money ?: _state.value.walletBalance
-            prefs.edit()
-                .putString("wallet_balance", walletYuan?.toString().orEmpty())
-                .apply()
+            if (refreshWallet) {
+                prefs.edit()
+                    .putString("wallet_balance", walletYuan?.toString().orEmpty())
+                    .apply()
+            }
 
             _state.value = _state.value.copy(
                 walletBalance = walletYuan,
@@ -335,8 +368,25 @@ class ShowerStore(private val context: Context) {
                 return
             }
             if (devState.hasPendingSettle) {
-                _state.value = _state.value.copy(startingText = "正在清理水表残留账单…")
-                settleBleAndClear(devState.protocolType, devState.randomNumber)
+                // 设备里有上一笔未结算的记录：先补结算并确认记录已清，再让用户重新开启。
+                // 不能在同一连接上接着申请费率包——设备运行态拒收 0x21，服务端却已建单扣预扣，会制造挂单。
+                _state.value = _state.value.copy(startingText = "正在结清设备遗留账单…")
+                val outcome = settleBleAndClear(devState.protocolType, devState.randomNumber)
+                ble.disconnect()
+                _state.value = _state.value.copy(
+                    isStarting = false,
+                    errorMessage = when {
+                        !outcome.uploaded -> "设备有未结算记录，自动补结算失败，请稍后重试"
+                        !outcome.recordCleared -> "账单已结清，设备清理未确认，请靠近后重试"
+                        else -> "上笔账单已结清，请重新开启"
+                    }
+                )
+                return
+            }
+            if (!devState.isIdle) {
+                ble.disconnect()
+                _state.value = _state.value.copy(isStarting = false, errorMessage = "设备当前正在使用中")
+                return
             }
 
             _state.value = _state.value.copy(startingText = "正在申请蓝牙费率包…")
@@ -389,6 +439,7 @@ class ShowerStore(private val context: Context) {
     }
 
     private fun activateOrder(order: ActiveShowerOrder) {
+        bleValveClosedSn = null
         _state.value = _state.value.copy(
             isStarting = false,
             startingText = "",
@@ -414,14 +465,61 @@ class ShowerStore(private val context: Context) {
                 }
                 finishOrder("已结束用水")
             } else {
-                val closed = ble.closeValve()
-                if (!closed) {
-                    _state.value = _state.value.copy(isStopping = false, errorMessage = "蓝牙关阀无应答，请靠近设备重试")
+                // 关阀只发一次：结算失败后用户再点「结束用水」时直接进入结算，不再重复关阀
+                if (bleValveClosedSn != order.snCode) {
+                    val closed = ble.closeValve()
+                    if (!closed) {
+                        _state.value = _state.value.copy(isStopping = false, errorMessage = "蓝牙关阀无应答，请靠近设备重试")
+                        return
+                    }
+                    bleValveClosedSn = order.snCode
+                }
+                var reconnected = reconnectBle(order.device.connectMac)
+                if (!reconnected) {
+                    delay(500)
+                    reconnected = reconnectBle(order.device.connectMac)
+                }
+                if (!reconnected) {
+                    _state.value = _state.value.copy(isStopping = false, errorMessage = "已关闭，结算待完成；请靠近设备后重试")
                     return
                 }
-                val yuan = settleBleAndClear(order.protocolType, order.randomNumber)
+                var st = queryStateWithRetry()
+                if (st != null && st.state == 1) {
+                    // 刚发完关阀时机械阀可能还在转，轮询等它落到待结算态
+                    for (poll in 1..4) {
+                        delay(600)
+                        val again = ble.queryState() ?: continue
+                        st = again
+                        if (again.state != 1) break
+                    }
+                }
+                if (st == null) {
+                    ble.disconnect()
+                    _state.value = _state.value.copy(isStopping = false, errorMessage = "已关闭，结算待完成；请靠近设备后重试")
+                    return
+                }
+                if (st.state == 0) {
+                    ble.disconnect()
+                    finishOrder("已结束用水")
+                    return
+                }
+                val outcome = settleBleAndClear(st.protocolType, st.randomNumber)
                 ble.disconnect()
-                val msg = yuan?.let { "已结束用水 · 消费 ¥%.2f".format(it) } ?: "已结束用水"
+                if (!outcome.uploaded) {
+                    _state.value = _state.value.copy(
+                        isStopping = false,
+                        errorMessage = "已关闭，结算未完成（${outcome.message ?: "上传失败"}）；请靠近设备后重试"
+                    )
+                    return
+                }
+                if (!outcome.recordCleared) {
+                    _state.value = _state.value.copy(
+                        isStopping = false,
+                        errorMessage = "已结束用水，但设备记录清理未确认；请靠近设备后重试"
+                    )
+                    return
+                }
+                val msg = outcome.upMoneyYuan?.let { "已结束用水 · 消费 ¥%.2f".format(it) } ?: "已结束用水"
                 finishOrder(msg)
             }
         } catch (e: Exception) {
@@ -429,23 +527,80 @@ class ShowerStore(private val context: Context) {
         }
     }
 
-    private suspend fun settleBleAndClear(protocolType: String, randomNumber: String): Double? {
-        val collected = ble.collectConsumeData() ?: return null
+    private suspend fun settleBleAndClear(protocolType: String, randomNumber: String): BleSettleOutcome {
+        val collected = ble.collectConsumeData()
+        if (collected == null) {
+            AppLog.w("蓝牙结算：采集消费数据失败")
+            return BleSettleOutcome(uploaded = false, recordCleared = false, message = "未能读取消费数据")
+        }
         val xfHex = BleFrame.toHex(collected)
         val upload = runCatching { api.bleUploadData(protocolType, randomNumber, xfHex) }.getOrNull()
-        val clData = upload?.data?.clData
-        if (!clData.isNullOrEmpty()) {
-            val plain = KlcxkjCrypto.decryptByAes(clData)
-            val clearHex = plain?.substringAfter("-", "")
-            val clearBytes = clearHex?.takeIf { it.isNotEmpty() }?.let { BleFrame.fromHex(it) }
-            if (clearBytes != null) {
-                ble.writeBack(clearBytes)
-            }
+        if (upload == null) {
+            AppLog.w("蓝牙结算：上传失败")
+            return BleSettleOutcome(uploaded = false, recordCleared = false, message = "结算上传失败")
         }
-        return upload?.data?.upMoneyYuan
+        // 已结算 / 重复结算（206、209）同样算受理：服务端已经记账，必须继续写回清掉设备记录
+        val accepted = upload.success || upload.errorCode in UPLOAD_OK_CODES
+        val allowNullData = upload.errorCode == 206 || upload.errorCode == 209
+        if (!accepted || (upload.data == null && !allowNullData)) {
+            AppLog.w("蓝牙结算上传失败", "errorCode=${upload.errorCode} ${upload.displayMessage.orEmpty()}")
+            return BleSettleOutcome(
+                uploaded = false,
+                recordCleared = false,
+                message = upload.displayMessage ?: "结算上传失败"
+            )
+        }
+
+        val clData = upload.data?.clData.orEmpty()
+        val plain = KlcxkjCrypto.decryptByAes(clData)
+        // 明文里没有 '-' 时不能按分隔符切：旧写法会得到空串，写回被跳过，设备记录永远卡在待结算态
+        val clearHex = plain?.let { if ('-' in it) it.substringAfter("-") else it }?.takeIf { it.isNotBlank() }
+        val clearBytes = clearHex?.let { BleFrame.fromHex(it) }
+        if (clearBytes == null) AppLog.w("蓝牙结算：写回数据无效（服务端已记账）")
+        val recordCleared = confirmRecordCleared(clearBytes)
+        AppLog.i(if (recordCleared) "蓝牙结算：设备记录已清" else "蓝牙结算：账单已结清，设备清理未确认")
+        return BleSettleOutcome(uploaded = true, recordCleared = recordCleared, upMoneyYuan = upload.data?.upMoneyYuan)
     }
 
+    /** 上传成功不代表设备记录已清除；写回 0x86 后回读状态，仍不是空闲就再写一次 */
+    private suspend fun confirmRecordCleared(clearBytes: ByteArray?): Boolean {
+        if (clearBytes == null || clearBytes.isEmpty()) return false
+        repeat(2) { attempt ->
+            if (!ble.writeBack(clearBytes)) {
+                AppLog.w("蓝牙结算：写回应答未确认（服务端已记账）")
+            }
+            val state = ble.queryState()?.state
+            if (state == 0) return true
+            if (attempt == 0) delay(400)
+        }
+        return false
+    }
+
+    /** 关阀后必须断开重连再采集：同一条连接里「关阀后立刻采集」的数据会被服务端判 226 */
+    private suspend fun reconnectBle(mac: String): Boolean {
+        ble.disconnect()
+        delay(600)
+        return ble.connectByMac(mac)
+    }
+
+    private suspend fun queryStateWithRetry(): DeviceState? {
+        repeat(3) { attempt ->
+            val st = ble.queryState()
+            if (st != null) return st
+            if (attempt < 2) delay(600)
+        }
+        return null
+    }
+
+    private data class BleSettleOutcome(
+        val uploaded: Boolean,
+        val recordCleared: Boolean,
+        val upMoneyYuan: Double? = null,
+        val message: String? = null
+    )
+
     private suspend fun finishOrder(toast: String) {
+        bleValveClosedSn = null
         ShowerForegroundService.stop(context)
         _state.value = _state.value.copy(
             activeOrder = null,
@@ -466,7 +621,7 @@ class ShowerStore(private val context: Context) {
         try {
             val wallet = api.probeWallet()
             val money = wallet?.money
-            if (money != null) {
+            if (money != null && _state.value.silentRefreshBalance) {
                 prefs.edit().putString("wallet_balance", money.toString()).apply()
                 if (_state.value.walletBalance != money) {
                     _state.value = _state.value.copy(walletBalance = money)
@@ -495,6 +650,7 @@ class ShowerStore(private val context: Context) {
         prefs.edit().remove("wallet_balance").apply()
         _state.value = ShowerUiState(
             showSpendingTrend = _state.value.showSpendingTrend,
+            silentRefreshBalance = _state.value.silentRefreshBalance,
             kickedReason = reason
         )
     }

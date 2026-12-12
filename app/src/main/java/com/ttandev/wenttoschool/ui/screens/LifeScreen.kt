@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ttandev.wenttoschool.academic.AcademicUiState
+import com.ttandev.wenttoschool.ecard.EcardQueryMode
 import com.ttandev.wenttoschool.ecard.EcardUiState
 import com.ttandev.wenttoschool.shower.ShowerUiState
 import java.text.SimpleDateFormat
@@ -75,6 +76,7 @@ fun LifeScreen(
     onOpenBills: () -> Unit,
     onOpenSpendingTrend: () -> Unit,
     onOpenEcardLogin: () -> Unit,
+    onOpenEcardMode: () -> Unit,
     onRefreshEcard: () -> Unit,
     onUpdateEcardRoom: (String) -> Unit,
     onOpenGrades: () -> Unit,
@@ -285,7 +287,9 @@ fun LifeScreen(
             }
         }
 
-        // 宿舍电费卡片（缴费一卡通，位于校园洗浴下方）
+        // 宿舍电费卡片（缴费一卡通 / 免登录公共查询，位于校园洗浴下方）
+        val publicMode = ecardState.queryMode == EcardQueryMode.PUBLIC
+        val electricityActive = publicMode || ecardState.isLoggedIn
         InsetGroupedSection(title = "宿舍电费") {
             Column(
                 modifier = Modifier
@@ -306,14 +310,16 @@ fun LifeScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("宿舍电费", color = colors.primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        val sub = if (ecardState.isLoggedIn) {
-                            if (ecardState.roomNo.isEmpty()) "尚未设置宿舍号" else "宿舍 ${ecardState.roomNo}"
-                        } else {
-                            "直连学校缴费一卡通，随时查看宿舍剩余电量"
+                        val sub = when {
+                            publicMode && ecardState.roomNo.isEmpty() -> "免登录查询 · 尚未设置宿舍号"
+                            publicMode -> "免登录查询 · 宿舍 ${ecardState.roomNo}"
+                            ecardState.isLoggedIn && ecardState.roomNo.isEmpty() -> "尚未设置宿舍号"
+                            ecardState.isLoggedIn -> "宿舍 ${ecardState.roomNo}"
+                            else -> "直连学校缴费一卡通，随时查看宿舍剩余电量"
                         }
                         Text(sub, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
                     }
-                    if (ecardState.isLoggedIn) {
+                    if (electricityActive) {
                         Surface(
                             onClick = {
                                 if (!ecardState.isLoading) {
@@ -349,7 +355,7 @@ fun LifeScreen(
                     }
                 }
 
-                if (!ecardState.isLoggedIn) {
+                if (!electricityActive) {
                     Button(
                         onClick = onOpenEcardLogin,
                         shape = RoundedCornerShape(14.dp),
@@ -364,23 +370,35 @@ fun LifeScreen(
                         "上次查询：" + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(ms))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = ecardState.reading?.remainingText ?: "-- 度",
-                            color = colors.primaryText,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Black
-                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = ecardState.reading?.remainingText ?: "-- 度",
+                                color = colors.primaryText,
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            ecardState.deltaText?.let { delta ->
+                                Spacer(Modifier.width(5.dp))
+                                Text(delta, color = colors.secondaryText, fontSize = 12.sp)
+                            }
+                        }
+                        val needEndpoint = publicMode && !ecardState.publicEndpointReady && ecardState.errorMessage == null
                         val hintText = ecardState.errorMessage
-                            ?: updatedLabel
+                            ?: if (needEndpoint) "请先在「缴费一卡通 → 免登录」获取查询接口"
+                            else updatedLabel
                             ?: if (ecardState.roomNo.isEmpty()) "点击右上角设置宿舍号（也可在「账号管理」切换）" else "点击右上角刷新按钮查询电量"
                         Text(
                             text = hintText,
                             color = if (ecardState.errorMessage != null) colors.accentRed else colors.secondaryText,
                             fontSize = 13.sp,
-                            modifier = if (ecardState.roomNo.isEmpty()) {
+                            modifier = if (ecardState.roomNo.isEmpty() || needEndpoint) {
                                 Modifier.clickable {
-                                    roomDraft = ""
-                                    showRoomDialog = true
+                                    if (ecardState.roomNo.isEmpty()) {
+                                        roomDraft = ""
+                                        showRoomDialog = true
+                                    } else {
+                                        onOpenEcardMode()
+                                    }
                                 }
                             } else Modifier
                         )

@@ -149,15 +149,13 @@ class AcademicStore(private val appContext: Context) {
             val res = client.fetchTimetable(u, password)
             secure.putSecret("jwxt_user", u)
             secure.putSecret("jwxt_pass", password)
-            val autoMonday = defaultFirstMonday(res.xn, res.xq)
             val overrideDay = firstMondayOverride(res.term)
-            val effectiveDay = overrideDay ?: autoMonday.toEpochDay()
             val timetable = Timetable(
                 term = res.term,
                 studentName = res.studentName,
                 studentNo = res.studentNo,
                 className = res.className,
-                firstMondayEpochDay = effectiveDay,
+                firstMondayEpochDay = overrideDay ?: defaultFirstMonday(res.xn, res.xq).toEpochDay(),
                 slots = res.slots,
                 updatedAtMillis = System.currentTimeMillis(),
                 xn = res.xn,
@@ -172,6 +170,37 @@ class AcademicStore(private val appContext: Context) {
             AppLog.e("教务课表同步失败", msg)
             _state.value = _state.value.copy(isRefreshingTimetable = false, errorMessage = msg)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * 静默刷新课表：与宿舍电费、趣智校园余额共用同一条静默刷新通道，
+     * 失败时不弹提示、不改错误态，只更新本地课表与小组件。
+     */
+    suspend fun refreshTimetableSilently() {
+        val cur = _state.value
+        if (!cur.silentRefresh || cur.savedUsername.isEmpty()) return
+        if (cur.isRefreshingTimetable || cur.isRefreshingAll) return
+        val password = savedPassword()
+        if (password.isEmpty()) return
+        try {
+            val res = client.fetchTimetable(cur.savedUsername, password)
+            val overrideDay = firstMondayOverride(res.term)
+            val timetable = Timetable(
+                term = res.term,
+                studentName = res.studentName,
+                studentNo = res.studentNo,
+                className = res.className,
+                firstMondayEpochDay = overrideDay ?: defaultFirstMonday(res.xn, res.xq).toEpochDay(),
+                slots = res.slots,
+                updatedAtMillis = System.currentTimeMillis(),
+                xn = res.xn,
+                xq = res.xq
+            )
+            saveTimetable(timetable, isAuto = overrideDay == null)
+            AppLog.i("课表静默刷新完成", "${res.term} · ${res.slots.size} 条课程")
+        } catch (e: Exception) {
+            AppLog.w("课表静默刷新失败", e.message ?: "未知错误")
         }
     }
 

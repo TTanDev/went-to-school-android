@@ -29,14 +29,21 @@ data class EcardSession(
     val cookies: Map<String, Map<String, String>>
 )
 
+private val REMAINING_NUMBER_REGEX = Regex("-?\\d+(?:\\.\\d+)?")
+
 @Serializable
 data class ElectricityReading(
     val roomNo: String,
     val roomDisplayName: String,
     val unitTitle: String = "剩余电量",
     val remainingText: String,
-    val updatedAtMillis: Long
-)
+    val updatedAtMillis: Long,
+    val value: Double? = null
+) {
+    /** 数值优先用接口给的值；登录查询只有「62.81度」这类文本时从文本里解析 */
+    val numericValue: Double?
+        get() = value ?: REMAINING_NUMBER_REGEX.find(remainingText)?.value?.toDoubleOrNull()
+}
 
 class EcardException(message: String, val isSessionExpired: Boolean = false, val isRoomNotFound: Boolean = false) :
     Exception(message)

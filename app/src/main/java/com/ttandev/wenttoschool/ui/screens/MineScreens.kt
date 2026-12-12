@@ -64,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
@@ -91,6 +93,8 @@ import com.ttandev.wenttoschool.academic.AcademicUiState
 import com.ttandev.wenttoschool.academic.AppAppearance
 import com.ttandev.wenttoschool.core.GitHubUpdater
 import com.ttandev.wenttoschool.core.UpdateCheckResult
+import com.ttandev.wenttoschool.ecard.EcardQueryMode
+import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.ecard.EcardUiState
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.shower.ShowerUiState
@@ -244,8 +248,8 @@ fun AccountManagementScreen(
     onOpenQuzhiLogin: () -> Unit,
     onLogoutQuzhi: () -> Unit,
     onOpenEcardLogin: () -> Unit,
+    onOpenEcardMode: () -> Unit,
     onUpdateEcardRoom: (String) -> Unit,
-    onLogoutEcard: () -> Unit,
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
@@ -326,41 +330,27 @@ fun AccountManagementScreen(
             }
 
             InsetGroupedSection(title = "缴费一卡通账号") {
-                if (ecardState.isLoggedIn) {
+                InsetGroupedRow(
+                    title = "查询方式",
+                    value = if (ecardState.queryMode == EcardQueryMode.PUBLIC) "免登录" else "登录查询",
+                    onClick = onOpenEcardMode
+                )
+                if (ecardState.queryMode == EcardQueryMode.LOGIN) {
                     InsetGroupedRow(
-                        title = ecardState.username,
-                        subtitle = "已登录缴费一卡通",
-                        icon = Icons.Rounded.AutoAwesome,
-                        iconTint = colors.accentOrange,
+                        title = "学号",
+                        value = ecardState.username.ifEmpty { "未登录" },
                         showChevron = false
                     )
-                    InsetGroupedRow(
-                        title = "切换宿舍",
-                        value = ecardState.roomNo.ifEmpty { "未设置" },
-                        onClick = {
-                            roomDraft = ecardState.roomNo
-                            showRoomDialog = true
-                        }
-                    )
-                    InsetGroupedRow(
-                        title = "退出缴费一卡通",
-                        titleColor = colors.accentRed,
-                        icon = Icons.Rounded.AutoAwesome,
-                        iconTint = colors.accentRed,
-                        showChevron = false,
-                        showDivider = false,
-                        onClick = onLogoutEcard
-                    )
-                } else {
-                    InsetGroupedRow(
-                        title = "登录缴费一卡通系统",
-                        subtitle = "查询宿舍实时剩余电量",
-                        icon = Icons.Rounded.AutoAwesome,
-                        iconTint = colors.accentOrange,
-                        showDivider = false,
-                        onClick = onOpenEcardLogin
-                    )
                 }
+                InsetGroupedRow(
+                    title = "宿舍号",
+                    value = ecardState.roomNo.ifEmpty { "未设置" },
+                    showDivider = false,
+                    onClick = {
+                        roomDraft = ecardState.roomNo
+                        showRoomDialog = true
+                    }
+                )
             }
             Spacer(Modifier.height(100.dp))
         }
@@ -369,7 +359,7 @@ fun AccountManagementScreen(
     if (showRoomDialog) {
         AlertDialog(
             onDismissRequest = { showRoomDialog = false },
-            title = { Text("切换宿舍", fontWeight = FontWeight.Bold) },
+            title = { Text("修改宿舍号", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
@@ -403,8 +393,10 @@ fun AccountManagementScreen(
 fun DetailedSettingsScreen(
     academicStore: AcademicStore,
     showerStore: ShowerStore,
+    ecardStore: EcardStore,
     state: AcademicUiState,
     showerState: ShowerUiState,
+    ecardState: EcardUiState,
     backdrop: Backdrop?,
     onBack: () -> Unit
 ) {
@@ -448,16 +440,22 @@ fun DetailedSettingsScreen(
                         value = firstMondayValue,
                         icon = Icons.Rounded.CalendarToday,
                         iconTint = colors.accentBlue,
+                        showDivider = false,
                         onClick = if (currentMonday != null) {
                             { showFirstMondayDialog = true }
                         } else null
                     )
+                }
+
+                InsetGroupedSection(
+                    title = "打开时静默刷新",
+                    footer = "打开 App 或回到前台时自动刷新，三项共用同一刷新时机；关闭后只能手动刷新。"
+                ) {
                     InsetGroupedRow(
-                        title = "打开时静默刷新课表",
+                        title = "教务课程表",
                         icon = Icons.Rounded.Refresh,
                         iconTint = colors.accentBlue,
                         showChevron = false,
-                        showDivider = false,
                         trailing = {
                             IosSwitch(
                                 checked = state.silentRefresh,
@@ -465,26 +463,124 @@ fun DetailedSettingsScreen(
                             )
                         }
                     )
+                    InsetGroupedRow(
+                        title = "趣智校园余额",
+                        icon = Icons.Rounded.Shower,
+                        iconTint = colors.accentGreen,
+                        showChevron = false,
+                        trailing = {
+                            IosSwitch(
+                                checked = showerState.silentRefreshBalance,
+                                onCheckedChange = { showerStore.setSilentRefreshBalance(it) }
+                            )
+                        }
+                    )
+                    val publicMode = ecardState.queryMode == EcardQueryMode.PUBLIC
+                    InsetGroupedRow(
+                        title = "宿舍电费",
+                        subtitle = if (publicMode) "免登录查询模式下不可开启" else null,
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = colors.accentOrange,
+                        showChevron = false,
+                        showDivider = false,
+                        trailing = {
+                            IosSwitch(
+                                checked = ecardState.silentRefreshEnabled && !publicMode,
+                                onCheckedChange = { if (!publicMode) ecardStore.setSilentRefreshEnabled(it) },
+                                modifier = Modifier.alpha(if (publicMode) 0.4f else 1f)
+                            )
+                        }
+                    )
                 }
 
                 InsetGroupedSection(title = "外观与个性化") {
-                    InsetGroupedRow(
-                        title = "外观主题",
-                        icon = Icons.Rounded.Contrast,
-                        iconTint = colors.accentBlue,
-                        showChevron = false,
-                        onClick = { appearanceMenuExpanded = !appearanceMenuExpanded },
-                        trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { appearanceMenuExpanded = !appearanceMenuExpanded }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        InsetGroupedRow(
+                            title = "外观主题",
+                            icon = Icons.Rounded.Contrast,
+                            iconTint = colors.accentBlue,
+                            showChevron = false,
+                            onClick = { appearanceMenuExpanded = !appearanceMenuExpanded },
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { appearanceMenuExpanded = !appearanceMenuExpanded }
+                                ) {
+                                    Text(state.appearance.label, color = colors.secondaryText, fontSize = 15.sp)
+                                    Spacer(Modifier.width(2.dp))
+                                    Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = appearanceMenuExpanded,
+                            enter = scaleIn(
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                                initialScale = 0.88f,
+                                transformOrigin = TransformOrigin(0.92f, 0f)
+                            ) + fadeIn(tween(150)),
+                            exit = scaleOut(
+                                animationSpec = tween(130),
+                                targetScale = 0.90f,
+                                transformOrigin = TransformOrigin(0.92f, 0f)
+                            ) + fadeOut(tween(110)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 52.dp, end = 20.dp)
+                        ) {
+                            LiquidGlassBox(
+                                backdrop = localBackdrop,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.width(184.dp)
                             ) {
-                                Text(state.appearance.label, color = colors.secondaryText, fontSize = 15.sp)
-                                Spacer(Modifier.width(2.dp))
-                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                    AppAppearance.entries.forEachIndexed { idx, mode ->
+                                        val selected = state.appearance == mode
+                                        val modeIcon = when (mode) {
+                                            AppAppearance.SYSTEM -> Icons.Rounded.Contrast
+                                            AppAppearance.LIGHT -> Icons.Rounded.LightMode
+                                            AppAppearance.DARK -> Icons.Rounded.DarkMode
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    academicStore.setAppearance(mode)
+                                                    appearanceMenuExpanded = false
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = null,
+                                                tint = if (selected) colors.accentBlue else colors.primaryText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = mode.label,
+                                                color = if (selected) colors.accentBlue else colors.primaryText,
+                                                fontSize = 15.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (selected) {
+                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (idx < AppAppearance.entries.lastIndex) {
+                                            HorizontalDivider(
+                                                color = colors.separator,
+                                                thickness = 0.5.dp,
+                                                modifier = Modifier.padding(horizontal = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    )
+                    }
                     InsetGroupedRow(
                         title = "显示洗浴消费趋势",
                         showChevron = false,
@@ -502,32 +598,90 @@ fun DetailedSettingsScreen(
                     title = "桌面小组件",
                     footer = "长按桌面空白处 → 添加小组件 → 搜索「上了个学」添加今日课表小组件"
                 ) {
-                    InsetGroupedRow(
-                        title = "课表小组件显示",
-                        showChevron = false,
-                        showDivider = false,
-                        onClick = { widgetModeMenuExpanded = !widgetModeMenuExpanded },
-                        trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { widgetModeMenuExpanded = !widgetModeMenuExpanded }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        InsetGroupedRow(
+                            title = "课表小组件显示",
+                            showChevron = false,
+                            showDivider = false,
+                            onClick = { widgetModeMenuExpanded = !widgetModeMenuExpanded },
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { widgetModeMenuExpanded = !widgetModeMenuExpanded }
+                                ) {
+                                    Text(
+                                        text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
+                                        color = colors.secondaryText,
+                                        fontSize = 15.sp
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = widgetModeMenuExpanded,
+                            enter = scaleIn(
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                                initialScale = 0.88f,
+                                transformOrigin = TransformOrigin(0.92f, 0f)
+                            ) + fadeIn(tween(150)),
+                            exit = scaleOut(
+                                animationSpec = tween(130),
+                                targetScale = 0.90f,
+                                transformOrigin = TransformOrigin(0.92f, 0f)
+                            ) + fadeOut(tween(110)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 52.dp, end = 20.dp)
+                        ) {
+                            LiquidGlassBox(
+                                backdrop = localBackdrop,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.width(184.dp)
                             ) {
-                                Text(
-                                    text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
-                                    color = colors.secondaryText,
-                                    fontSize = 15.sp
-                                )
-                                Spacer(Modifier.width(2.dp))
-                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                    widgetModes.forEachIndexed { idx, label ->
+                                        val selected = state.widgetMode == idx
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    academicStore.setWidgetMode(idx)
+                                                    widgetModeMenuExpanded = false
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) colors.accentBlue else colors.primaryText,
+                                                fontSize = 15.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (selected) {
+                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (idx < widgetModes.lastIndex) {
+                                            HorizontalDivider(
+                                                color = colors.separator,
+                                                thickness = 0.5.dp,
+                                                modifier = Modifier.padding(horizontal = 14.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    )
+                    }
                 }
                 Spacer(Modifier.height(100.dp))
             }
         }
 
-        // 自定义 iOS 26 液态玻璃浮窗（外观主题 / 课表小组件显示）
+        // 浮窗展开时的透明遮罩：点击空白处收起
         if (appearanceMenuExpanded || widgetModeMenuExpanded) {
             Box(
                 modifier = Modifier
@@ -540,131 +694,6 @@ fun DetailedSettingsScreen(
                         widgetModeMenuExpanded = false
                     }
             )
-        }
-        AnimatedVisibility(
-            visible = appearanceMenuExpanded,
-            enter = scaleIn(
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.88f,
-                transformOrigin = TransformOrigin(0.92f, 0f)
-            ) + fadeIn(tween(150)),
-            exit = scaleOut(
-                animationSpec = tween(130),
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(0.92f, 0f)
-            ) + fadeOut(tween(110)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 292.dp, end = 20.dp)
-        ) {
-            LiquidGlassBox(
-                backdrop = localBackdrop,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.width(184.dp)
-            ) {
-                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                    AppAppearance.entries.forEachIndexed { idx, mode ->
-                        val selected = state.appearance == mode
-                        val modeIcon = when (mode) {
-                            AppAppearance.SYSTEM -> Icons.Rounded.Contrast
-                            AppAppearance.LIGHT -> Icons.Rounded.LightMode
-                            AppAppearance.DARK -> Icons.Rounded.DarkMode
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    academicStore.setAppearance(mode)
-                                    appearanceMenuExpanded = false
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = modeIcon,
-                                contentDescription = null,
-                                tint = if (selected) colors.accentBlue else colors.primaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = mode.label,
-                                color = if (selected) colors.accentBlue else colors.primaryText,
-                                fontSize = 15.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        if (idx < AppAppearance.entries.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.separator,
-                                thickness = 0.5.dp,
-                                modifier = Modifier.padding(horizontal = 14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = widgetModeMenuExpanded,
-            enter = scaleIn(
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.88f,
-                transformOrigin = TransformOrigin(0.92f, 0f)
-            ) + fadeIn(tween(150)),
-            exit = scaleOut(
-                animationSpec = tween(130),
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(0.92f, 0f)
-            ) + fadeOut(tween(110)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 468.dp, end = 20.dp)
-        ) {
-            LiquidGlassBox(
-                backdrop = localBackdrop,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.width(184.dp)
-            ) {
-                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                    widgetModes.forEachIndexed { idx, label ->
-                        val selected = state.widgetMode == idx
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    academicStore.setWidgetMode(idx)
-                                    widgetModeMenuExpanded = false
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) colors.accentBlue else colors.primaryText,
-                                fontSize = 15.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        if (idx < widgetModes.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.separator,
-                                thickness = 0.5.dp,
-                                modifier = Modifier.padding(horizontal = 14.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -882,6 +911,19 @@ fun VersionScreen(onBack: () -> Unit) {
     var downloadSourceLabel by remember { mutableStateOf("") }
     var progress by remember { mutableFloatStateOf(0f) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+
+    // 每次进入版本页都强制静默刷新一次（不弹新版本弹窗），保证页面上的版本号、更新日志与下载链接是最新的
+    LaunchedEffect(Unit) {
+        GitHubUpdater.checkSilentlyIfNeeded(context, force = true, allowPopup = false)
+        GitHubUpdater.state.value.latestAvailable?.let { info ->
+            result = info
+            statusText = if (info.hasUpdate) {
+                "发现新版本 v${info.latestVersion}"
+            } else {
+                "当前已是最新版本（v${info.currentVersion}）"
+            }
+        }
+    }
 
     Column(
         modifier = Modifier

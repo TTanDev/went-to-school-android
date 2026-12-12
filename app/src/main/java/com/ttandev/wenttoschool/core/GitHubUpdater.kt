@@ -114,7 +114,12 @@ object GitHubUpdater {
         }
     }
 
-    suspend fun checkSilentlyIfNeeded(context: Context, force: Boolean = false) {
+    /**
+     * 静默检测新版本。
+     * - [allowPopup]：是否允许弹新版本提示。进「版本」页时传 false，只刷新页面数据不重复弹窗。
+     * - [force]：跳过 15 分钟节流（进「版本」页时用，保证页面展示的永远是最新 Release）。
+     */
+    suspend fun checkSilentlyIfNeeded(context: Context, force: Boolean = false, allowPopup: Boolean = true) {
         hydrateCachedState(context)
         val now = System.currentTimeMillis()
         if (silentChecking) return
@@ -124,7 +129,7 @@ object GitHubUpdater {
         try {
             val res = checkLatest()
             res.onSuccess { info ->
-                applyCheckResult(context, info, allowPopup = true)
+                applyCheckResult(context, info, allowPopup = allowPopup)
             }
         } finally {
             silentChecking = false
