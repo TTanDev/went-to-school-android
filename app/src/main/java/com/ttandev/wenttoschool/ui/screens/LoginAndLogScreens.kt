@@ -4,7 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Search
 import java.io.File
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -39,7 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -183,8 +191,9 @@ fun QuzhiLoginScreen(
     val colors = LocalWtsColors.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableIntStateOf(0) }
-    var phone by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var rememberPassword by remember { mutableStateOf(showerStore.session.isRememberPassword()) }
+    var phone by remember { mutableStateOf(showerStore.session.savedPhone()) }
+    var password by remember { mutableStateOf(showerStore.session.savedPassword()) }
     var smsCode by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -229,6 +238,22 @@ fun QuzhiLoginScreen(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { rememberPassword = !rememberPassword }
+                ) {
+                    Checkbox(
+                        checked = rememberPassword,
+                        onCheckedChange = { rememberPassword = it }
+                    )
+                    Text(
+                        text = "记住密码（加密保存在本机）",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp
+                    )
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
@@ -263,7 +288,7 @@ fun QuzhiLoginScreen(
                     error = null
                     scope.launch {
                         val res = if (mode == 0) {
-                            showerStore.loginPassword(phone, password)
+                            showerStore.loginPassword(phone, password, rememberPassword)
                         } else {
                             showerStore.loginSms(phone, smsCode)
                         }
@@ -288,7 +313,24 @@ fun LogScreen(onBack: () -> Unit) {
     val colors = LocalWtsColors.current
     val context = LocalContext.current
     val entries by AppLog.entries.collectAsState()
-    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    var filterIndex by remember { mutableIntStateOf(0) } // 0: 全部, 1: 警告, 2: 错误
+    var searchText by remember { mutableStateOf("") }
+
+    val filterLabels = remember { listOf("全部", "警告", "错误") }
+    val visibleEntries = remember(entries, filterIndex, searchText) {
+        val kw = searchText.trim()
+        entries.filter { entry ->
+            val levelOk = when (filterIndex) {
+                1 -> entry.level == LogLevel.WARN
+                2 -> entry.level == LogLevel.ERROR
+                else -> true
+            }
+            levelOk && (kw.isEmpty() ||
+                entry.title.contains(kw, ignoreCase = true) ||
+                entry.detail.contains(kw, ignoreCase = true))
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -327,31 +369,112 @@ fun LogScreen(onBack: () -> Unit) {
             }
         )
 
-        LazyColumn(
+        // 日志分类胶囊：全部 / 警告 / 错误（对齐 iOS）
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(entries, key = { it.id }) { entry ->
-                val tint = when (entry.level) {
-                    LogLevel.INFO -> colors.accentBlue
-                    LogLevel.WARN -> colors.accentOrange
-                    LogLevel.ERROR -> colors.accentRed
+            filterLabels.forEachIndexed { idx, label ->
+                val active = filterIndex == idx
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) colors.accentBlue else colors.cardBackground)
+                        .clickable { filterIndex = idx }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.White else colors.secondaryText,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                    )
                 }
-                Surface(shape = RoundedCornerShape(14.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(timeFmt.format(Date(entry.timestamp)), color = colors.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            Text(entry.title, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (entry.detail.isNotEmpty()) {
-                            Text(entry.detail, color = colors.secondaryText, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(Modifier.weight(1f))
+            if (entries.isNotEmpty()) {
+                Text(
+                    text = "清空",
+                    color = colors.accentBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { AppLog.clear() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        // 搜索框
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            placeholder = { Text("搜索日志内容", fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = if (searchText.isNotEmpty()) {
+                {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "清除搜索",
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { searchText = "" }
+                    )
+                }
+            } else null,
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 8.dp)
+        )
+
+        if (visibleEntries.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (entries.isEmpty()) "暂无日志" else "暂无匹配日志",
+                    color = colors.secondaryText,
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(visibleEntries, key = { it.id }) { entry ->
+                    val tint = when (entry.level) {
+                        LogLevel.INFO -> colors.accentBlue
+                        LogLevel.WARN -> colors.accentOrange
+                        LogLevel.ERROR -> colors.accentRed
+                    }
+                    Surface(shape = RoundedCornerShape(14.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(timeFmt.format(Date(entry.timestamp)), color = colors.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                Text(entry.title, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (entry.detail.isNotEmpty()) {
+                                Text(entry.detail, color = colors.secondaryText, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            }
                         }
                     }
                 }
+                item { Spacer(Modifier.height(100.dp)) }
             }
-            item { Spacer(Modifier.height(100.dp)) }
         }
     }
 }

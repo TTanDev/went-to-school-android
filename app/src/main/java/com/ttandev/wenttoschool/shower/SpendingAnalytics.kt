@@ -157,6 +157,8 @@ object SpendingAnalytics {
         }
         val zone = ZoneId.systemDefault()
         val byDay = mutableMapOf<LocalDate, Pair<Double, Int>>()
+        data class AvgCandidate(val amount: Double, val seconds: Int)
+        val avgCandidates = mutableListOf<AvgCandidate>()
 
         for (b in bills) {
             val ms = ChargeEstimator.parseBillTimeMillis(b.effectiveDate)
@@ -167,6 +169,14 @@ object SpendingAnalytics {
             if (!amount.isFinite() || amount < 0.0) continue
             val cur = byDay[day] ?: (0.0 to 0)
             byDay[day] = (cur.first + amount) to (cur.second + 1)
+
+            // 预估扣费同款有效单过滤：金额 > 0、剔除 0.03 最低起扣、合法时长 15s..3600s
+            if (amount > 0.0 && abs(amount - ChargeEstimator.MINIMUM_CHARGE) >= 0.0005) {
+                val duration = ChargeEstimator.validDurationSeconds(b)
+                if (duration != null) {
+                    avgCandidates.add(AvgCandidate(amount, duration))
+                }
+            }
         }
 
         val points = mutableListOf<DailySpendPoint>()
@@ -179,11 +189,26 @@ object SpendingAnalytics {
 
         val total = points.sumOf { it.amount }
         val count = points.sumOf { it.count }
+
+        // 单次平均：套用中位数 [0.45x, 2.4x] 单价抗污染过滤
+        val average = if (avgCandidates.isEmpty()) {
+            0.0
+        } else {
+            val perBill = avgCandidates.map { it.amount / it.seconds.toDouble() }
+            val median = perBill.sorted()[perBill.size / 2]
+            val kept = avgCandidates.filterIndexed { idx, _ ->
+                val r = perBill[idx]
+                r >= median * 0.45 && r <= median * 2.4
+            }
+            val used = if (kept.isEmpty()) avgCandidates else kept
+            used.sumOf { it.amount } / used.size.toDouble()
+        }
+
         return SpendingSummary(
             points = points,
             total = total,
             count = count,
-            average = if (count == 0) 0.0 else total / count.toDouble()
+            average = average
         )
     }
 

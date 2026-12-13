@@ -1,9 +1,12 @@
 package com.ttandev.wenttoschool.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,8 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shower
@@ -48,17 +53,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ttandev.wenttoschool.academic.AcademicUiState
 import com.ttandev.wenttoschool.ecard.EcardQueryMode
 import com.ttandev.wenttoschool.ecard.EcardUiState
+import com.ttandev.wenttoschool.ecard.ElectricityHistoryPoint
 import com.ttandev.wenttoschool.shower.ShowerUiState
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import com.ttandev.wenttoschool.ui.theme.GlassPillBadge
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
@@ -269,18 +288,26 @@ fun LifeScreen(
                     }
 
                     if (showerState.showSpendingTrend) {
+                        var spendingTrendExpanded by remember { mutableStateOf(false) }
                         HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = onOpenSpendingTrend)
+                                .clickable { spendingTrendExpanded = !spendingTrendExpanded }
                                 .padding(top = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Text("消费趋势", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.secondaryText.copy(alpha = 0.6f))
+                            Icon(
+                                if (spendingTrendExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.secondaryText.copy(alpha = 0.7f)
+                            )
+                        }
+                        if (spendingTrendExpanded) {
+                            SpendingTrendInlineContent(bills = showerState.bills)
                         }
                     }
                 }
@@ -403,6 +430,33 @@ fun LifeScreen(
                             } else Modifier
                         )
                     }
+
+                    val roomHistory = remember(ecardState.historyByRoom, ecardState.roomNo) {
+                        ecardState.historyForRoom(ecardState.roomNo)
+                    }
+                    if (roomHistory.isNotEmpty()) {
+                        var ecardTrendExpanded by remember { mutableStateOf(false) }
+                        HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { ecardTrendExpanded = !ecardTrendExpanded }
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = colors.accentOrange, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("电费趋势", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Icon(
+                                if (ecardTrendExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.secondaryText.copy(alpha = 0.7f)
+                            )
+                        }
+                        if (ecardTrendExpanded) {
+                            ElectricityTrendChart(records = roomHistory)
+                        }
+                    }
                 }
             }
         }
@@ -459,5 +513,227 @@ fun LifeScreen(
                 TextButton(onClick = { showRoomDialog = false }) { Text("取消") }
             }
         )
+    }
+}
+
+private data class ElectricityPlotPoint(
+    val xFraction: Float,
+    val value: Double,
+    val axisLabel: String,
+    val detailLabel: String
+)
+
+private data class ElectricityChartData(
+    val points: List<ElectricityPlotPoint>,
+    val rangeSubtitle: String
+)
+
+@Composable
+private fun ElectricityTrendChart(records: List<ElectricityHistoryPoint>) {
+    val colors = LocalWtsColors.current
+    val accent = colors.accentOrange
+    var selectedIndex by remember(records) { mutableStateOf<Int?>(null) }
+
+    val chartData = remember(records) {
+        val sorted = records.filter { it.value.isFinite() }.sortedBy { it.recordedAtMillis }
+        val latest = sorted.lastOrNull()
+        if (latest == null) {
+            ElectricityChartData(emptyList(), "近 7 天余额变化")
+        } else {
+            val zone = ZoneId.systemDefault()
+            val dateFmt = DateTimeFormatter.ofPattern("M/d")
+            val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+            val lastDay = Instant.ofEpochMilli(latest.recordedAtMillis).atZone(zone).toLocalDate()
+            val windowStart = lastDay.minusDays(6)
+
+            val inWindow = sorted.filter {
+                val d = Instant.ofEpochMilli(it.recordedAtMillis).atZone(zone).toLocalDate()
+                !d.isBefore(windowStart) && !d.isAfter(lastDay)
+            }
+            val grouped = inWindow.groupBy {
+                Instant.ofEpochMilli(it.recordedAtMillis).atZone(zone).toLocalDate()
+            }
+            val days = grouped.keys.sorted()
+
+            if (days.size == 1) {
+                val onlyDay = days.first()
+                val dayRecs = grouped[onlyDay].orEmpty().sortedBy { it.recordedAtMillis }
+                val total = dayRecs.size
+                val pts = dayRecs.mapIndexed { idx, rec ->
+                    val zdt = Instant.ofEpochMilli(rec.recordedAtMillis).atZone(zone)
+                    val frac = if (total <= 1) 0f else idx.toFloat() / (total - 1).toFloat()
+                    ElectricityPlotPoint(
+                        xFraction = frac,
+                        value = rec.value,
+                        axisLabel = zdt.format(timeFmt),
+                        detailLabel = "${zdt.format(dateFmt)} ${zdt.format(timeFmt)}"
+                    )
+                }
+                ElectricityChartData(pts, "${onlyDay.format(dateFmt)} 查询记录（${dayRecs.size} 次）")
+            } else {
+                val firstDay = days.first()
+                val pts = days.mapNotNull { day ->
+                    val lastRec = grouped[day]?.maxByOrNull { it.recordedAtMillis } ?: return@mapNotNull null
+                    val slot = ChronoUnit.DAYS.between(firstDay, day).toInt().coerceIn(0, 6)
+                    ElectricityPlotPoint(
+                        xFraction = slot.toFloat() / 6f,
+                        value = lastRec.value,
+                        axisLabel = day.format(dateFmt),
+                        detailLabel = day.format(dateFmt)
+                    )
+                }
+                ElectricityChartData(pts, "近 7 天余额变化（每日末次）")
+            }
+        }
+    }
+
+    if (chartData.points.isEmpty()) return
+
+    val detailText = selectedIndex?.let { idx ->
+        chartData.points.getOrNull(idx)?.let { p ->
+            String.format(Locale.CHINA, "%s  %.2f 度", p.detailLabel, p.value)
+        }
+    } ?: chartData.rangeSubtitle
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = detailText,
+                color = if (selectedIndex == null) colors.secondaryText else colors.primaryText,
+                fontSize = 12.sp,
+                fontWeight = if (selectedIndex == null) FontWeight.Normal else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            chartData.points.lastOrNull()?.let { last ->
+                Text(
+                    text = String.format(Locale.CHINA, "%.2f 度", last.value),
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        val points = chartData.points
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        val inset = 6.dp.toPx()
+                        val usableW = (size.width - inset * 2f).coerceAtLeast(1f)
+                        var bestIdx = 0
+                        var bestDist = Float.MAX_VALUE
+                        points.forEachIndexed { i, pt ->
+                            val px = inset + pt.xFraction * usableW
+                            val d = abs(offset.x - px)
+                            if (d < bestDist) {
+                                bestDist = d
+                                bestIdx = i
+                            }
+                        }
+                        selectedIndex = bestIdx
+                    }
+                }
+        ) {
+            val topInset = 10.dp.toPx()
+            val bottomInset = 10.dp.toPx()
+            val bottom = size.height - bottomInset
+            val usable = (bottom - topInset).coerceAtLeast(1f)
+            val inset = 6.dp.toPx()
+            val usableW = (size.width - inset * 2f).coerceAtLeast(1f)
+
+            val rawMin = points.minOf { it.value }
+            val rawMax = points.maxOf { it.value }
+            val (minY, maxY) = if (abs(rawMax - rawMin) < 0.01) {
+                0.0 to maxOf(rawMax * 1.35, 1.0)
+            } else {
+                val pad = maxOf((rawMax - rawMin) * 0.2, 0.5)
+                maxOf(0.0, rawMin - pad) to (rawMax + pad)
+            }
+            val spanY = (maxY - minY).coerceAtLeast(0.01)
+
+            fun pointOffset(pt: ElectricityPlotPoint): Offset {
+                val x = inset + pt.xFraction * usableW
+                val ratio = ((pt.value - minY) / spanY).toFloat().coerceIn(0f, 1f)
+                return Offset(x, bottom - usable * ratio)
+            }
+
+            if (points.size >= 2) {
+                val linePath = Path()
+                val areaPath = Path()
+                points.forEachIndexed { i, pt ->
+                    val p = pointOffset(pt)
+                    if (i == 0) {
+                        linePath.moveTo(p.x, p.y)
+                        areaPath.moveTo(p.x, bottom)
+                        areaPath.lineTo(p.x, p.y)
+                    } else {
+                        linePath.lineTo(p.x, p.y)
+                        areaPath.lineTo(p.x, p.y)
+                    }
+                }
+                val last = pointOffset(points.last())
+                areaPath.lineTo(last.x, bottom)
+                areaPath.close()
+                drawPath(areaPath, color = accent.copy(alpha = 0.12f))
+                drawPath(
+                    linePath,
+                    color = accent,
+                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            points.forEachIndexed { i, pt ->
+                val p = pointOffset(pt)
+                val selected = i == selectedIndex
+                val r = if (selected) 5.dp.toPx() else 3.2.dp.toPx()
+                val ri = if (selected) 2.dp.toPx() else 1.2.dp.toPx()
+                drawCircle(color = accent, radius = r, center = p)
+                drawCircle(color = colors.cardBackground, radius = ri, center = p)
+            }
+        }
+
+        // 横轴标签：按实际折点 X 位置对齐（最多 5 个）
+        val labelIndices = remember(points.size) {
+            if (points.size <= 5) points.indices.toList()
+            else {
+                val step = (points.size - 1).toDouble() / 4.0
+                (0 until 5).map { (it * step).toInt() }.distinct()
+            }
+        }
+        Layout(
+            content = {
+                labelIndices.forEach { idx ->
+                    Text(
+                        text = points[idx].axisLabel,
+                        color = colors.secondaryText,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { measurables, constraints ->
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+            val h = placeables.maxOfOrNull { it.height } ?: 0
+            val w = constraints.maxWidth
+            val insetPx = 6.dp.roundToPx()
+            val usableW = (w - insetPx * 2).coerceAtLeast(1)
+            layout(w, h) {
+                placeables.forEachIndexed { i, placeable ->
+                    val frac = points[labelIndices[i]].xFraction
+                    val centerX = insetPx + (frac * usableW).toInt()
+                    val x = (centerX - placeable.width / 2).coerceIn(0, (w - placeable.width).coerceAtLeast(0))
+                    placeable.placeRelative(x, 0)
+                }
+            }
+        }
     }
 }

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ttandev.wenttoschool.shower.BillDTO
 import com.ttandev.wenttoschool.shower.ChargeEstimator
 import com.ttandev.wenttoschool.shower.DailySpendPoint
 import com.ttandev.wenttoschool.shower.ShowerStore
@@ -58,6 +59,105 @@ import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
+
+/**
+ * 可内嵌在生活页「洗刷刷」卡片展开菜单里的消费趋势内容（对齐 iOS SpendingTrendCard）。
+ */
+@Composable
+fun SpendingTrendInlineContent(bills: List<BillDTO>) {
+    val colors = LocalWtsColors.current
+    var range by remember { mutableStateOf(TrendRange.LAST_7_DAYS) }
+    var isBar by remember { mutableStateOf(false) }
+    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+
+    val summary = remember(bills, range) {
+        SpendingAnalytics.summarize(bills, range)
+    }
+    val estimatedRate = remember(bills) {
+        ChargeEstimator.estimate(bills)
+    }
+    val dateFmt = remember { DateTimeFormatter.ofPattern("M/d") }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            TrendMetric("总消费", "¥%.2f".format(summary.total), Modifier.weight(1f))
+            TrendMetric("消费次数", "${summary.count} 次", Modifier.weight(1f))
+            TrendMetric("单次平均", "¥%.2f".format(summary.average), Modifier.weight(1f))
+            TrendMetric(
+                "预估扣费",
+                estimatedRate?.let { "¥%.2f/min".format(it.perMinute) } ?: "—",
+                Modifier.weight(1.1f),
+                valueColor = colors.accentBlue
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val detailText = selectedIndex?.let { idx ->
+                summary.points.getOrNull(idx)?.let { p ->
+                    "${p.date.format(dateFmt)}  ¥%.2f · ${p.count}次".format(p.amount)
+                }
+            } ?: "每日明细"
+            Text(
+                text = detailText,
+                color = if (selectedIndex == null) colors.secondaryText else colors.primaryText,
+                fontSize = 12.sp,
+                fontWeight = if (selectedIndex == null) FontWeight.Normal else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1.1f)
+            )
+            TrendSegmented(
+                options = listOf("7天", "本月"),
+                selectedIndex = if (range == TrendRange.LAST_7_DAYS) 0 else 1,
+                onSelect = { idx ->
+                    range = if (idx == 0) TrendRange.LAST_7_DAYS else TrendRange.THIS_MONTH
+                    selectedIndex = null
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(6.dp))
+            TrendSegmented(
+                options = listOf("柱形", "折线"),
+                selectedIndex = if (isBar) 0 else 1,
+                onSelect = { idx -> isBar = (idx == 0) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        TrendCanvasChart(
+            points = summary.points,
+            isBar = isBar,
+            selectedIndex = selectedIndex,
+            accent = colors.accentBlue,
+            cardBg = colors.cardBackground,
+            onSelect = { selectedIndex = it }
+        )
+
+        val axisIds = remember(summary.points.size) {
+            SpendingAnalytics.axisIndices(summary.points.size)
+        }
+        if (axisIds.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                axisIds.forEach { idx ->
+                    Text(
+                        text = summary.points[idx].date.format(dateFmt),
+                        color = colors.secondaryText,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun SpendingTrendScreen(

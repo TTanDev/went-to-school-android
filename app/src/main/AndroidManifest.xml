@@ -83,6 +83,34 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/course_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.ElectricityWidgetRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.ElectricityGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="宿舍电费">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/electricity_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ShowerGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="洗刷刷">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shower_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

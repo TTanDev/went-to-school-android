@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var showerStore: ShowerStore
     private lateinit var ecardStore: EcardStore
     private val openShowerTrigger = mutableIntStateOf(0)
+    private val quickStartShowerTrigger = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,23 +27,29 @@ class MainActivity : ComponentActivity() {
         academicStore = AcademicStore(applicationContext)
         showerStore = ShowerStore(applicationContext)
         ecardStore = EcardStore(applicationContext)
-        if (intent?.getBooleanExtra("open_shower_active", false) == true) {
-            openShowerTrigger.intValue++
-        }
+        handleIntentExtras(intent)
         setContent {
             MainApp(
                 academicStore = academicStore,
                 showerStore = showerStore,
                 ecardStore = ecardStore,
-                openActiveShowerTrigger = openShowerTrigger.intValue
+                openActiveShowerTrigger = openShowerTrigger.intValue,
+                quickStartShowerTrigger = quickStartShowerTrigger.intValue
             )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("open_shower_active", false)) {
+        handleIntentExtras(intent)
+    }
+
+    private fun handleIntentExtras(intent: Intent?) {
+        if (intent?.getBooleanExtra("open_shower_active", false) == true) {
             openShowerTrigger.intValue++
+        }
+        if (intent?.getStringExtra("widget_action") == "quick_start_shower") {
+            quickStartShowerTrigger.intValue++
         }
     }
 

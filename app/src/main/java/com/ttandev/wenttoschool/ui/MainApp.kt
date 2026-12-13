@@ -3,11 +3,15 @@ package com.ttandev.wenttoschool.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +68,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.academic.AcademicStore
+import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.GitHubUpdater
 import com.ttandev.wenttoschool.core.SilentRefreshCoordinator
 import com.ttandev.wenttoschool.ecard.EcardQueryMode
@@ -91,6 +96,7 @@ import com.ttandev.wenttoschool.ui.screens.VersionScreen
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.ui.theme.WentToSchoolTheme
+import com.ttandev.wenttoschool.ui.theme.WtsToast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -122,7 +128,8 @@ fun MainApp(
     academicStore: AcademicStore,
     showerStore: ShowerStore,
     ecardStore: EcardStore,
-    openActiveShowerTrigger: Int = 0
+    openActiveShowerTrigger: Int = 0,
+    quickStartShowerTrigger: Int = 0
 ) {
     val academicState by academicStore.state.collectAsState()
     val showerState by showerStore.state.collectAsState()
@@ -135,6 +142,7 @@ fun MainApp(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
+    var appToast by remember { mutableStateOf<String?>(null) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
 
     fun push(route: AppRoute) {
@@ -159,8 +167,23 @@ fun MainApp(
         }
     }
 
+    LaunchedEffect(quickStartShowerTrigger) {
+        if (quickStartShowerTrigger > 0) {
+            selectedTab = 1
+            if (showerState.activeOrder != null) {
+                push(AppRoute.ACTIVE_SHOWER)
+            } else {
+                push(AppRoute.SHOWER_DEVICES)
+                launch { showerStore.quickStartFromWidget() }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
+        AppLog.i("App 启动")
         if (showerState.isLoggedIn) {
+            AppLog.i("已恢复登录态：projectId=${showerStore.session.current.projectId}")
+            AppLog.i("挤号检测启动（每 25s）")
             // 余额交给统一静默刷新通道，账单/待补扣/账户资料在这里照常拉取
             launch { showerStore.refreshAll(refreshWallet = false) }
         }
@@ -213,6 +236,13 @@ fun MainApp(
         if (showerState.toastMessage != null) {
             delay(2500)
             showerStore.clearToast()
+        }
+    }
+
+    LaunchedEffect(appToast) {
+        if (appToast != null) {
+            delay(2500)
+            appToast = null
         }
     }
 
@@ -340,6 +370,7 @@ fun MainApp(
                             showerState = showerState,
                             ecardState = ecardState,
                             backdrop = backdrop,
+                            onShowToast = { appToast = it },
                             onBack = { pop() }
                         )
                         AppRoute.HELP_FEEDBACK -> HelpFeedbackScreen(
@@ -479,25 +510,25 @@ fun MainApp(
                 }
             }
 
-            // 顶部轻提示 Toast
-            showerState.toastMessage?.let { msg ->
-                Surface(
-                    shape = CircleShape,
-                    color = colors.cardBackground,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 12.dp)
-                ) {
-                    Text(
-                        text = msg,
-                        color = colors.primaryText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                    )
-                }
+            // 顶部轻提示气泡（用水提示与设置提示共用同一个组件，从顶部向下滑出、向上收起）
+            val toastMessage = appToast ?: showerState.toastMessage
+            // 收起动画期间 message 已经是 null，必须保留最后一条文案，
+            // 否则 AnimatedVisibility 里的内容直接渲染成空，看起来就是瞬间消失
+            val lastToastMessage = remember { mutableStateOf("") }
+            toastMessage?.let { lastToastMessage.value = it }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = toastMessage != null,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                ) { -it - 140 } + fadeIn(tween(160)),
+                // 收起只做向上位移、不淡出：气泡是滑回屏幕上方而不是原地消失
+                exit = slideOutVertically(animationSpec = tween(240)) { -it - 140 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp)
+            ) {
+                if (lastToastMessage.value.isNotEmpty()) WtsToast(lastToastMessage.value)
             }
         }
 

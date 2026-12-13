@@ -1,17 +1,32 @@
 package com.ttandev.wenttoschool.ecard
 
 import android.content.Context
+import androidx.glance.appwidget.updateAll
+import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.SecurePrefs
+import com.ttandev.wenttoschool.widget.ElectricityGlanceWidget
+import com.ttandev.wenttoschool.widget.ElectricityWidgetScheduler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import kotlin.math.abs
 
 enum class EcardQueryMode { LOGIN, PUBLIC }
+
+@Serializable
+data class ElectricityHistoryPoint(
+    val value: Double,
+    val recordedAtMillis: Long
+)
 
 data class EcardUiState(
     val isLoggedIn: Boolean = false,
@@ -19,6 +34,7 @@ data class EcardUiState(
     val roomNo: String = "",
     val reading: ElectricityReading? = null,
     val previousReading: ElectricityReading? = null,
+    val historyByRoom: Map<String, List<ElectricityHistoryPoint>> = emptyMap(),
     val queryMode: EcardQueryMode = EcardQueryMode.LOGIN,
     val silentRefreshEnabled: Boolean = true,
     val publicEndpointReady: Boolean = false,
@@ -26,6 +42,12 @@ data class EcardUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 ) {
+    /** 指定宿舍号的历史查询记录（按时间升序） */
+    fun historyForRoom(room: String = roomNo): List<ElectricityHistoryPoint> {
+        val key = room.trim()
+        if (key.isEmpty()) return emptyList()
+        return historyByRoom[key].orEmpty().sortedBy { it.recordedAtMillis }
+    }
     /** 与上一次成功查询相比的变化量；首次查询或换过宿舍时不显示 */
     val deltaText: String?
         get() {
@@ -81,6 +103,22 @@ class EcardStore(context: Context) {
         val previous = prefs.getString("previous_reading_json", null)?.let {
             runCatching { json.decodeFromString<ElectricityReading>(it) }.getOrNull()
         }
+        val historyMap = prefs.getString("history_by_room_json", null)?.let {
+            runCatching { json.decodeFromString<Map<String, List<ElectricityHistoryPoint>>>(it) }.getOrNull()
+        }?.toMutableMap() ?: mutableMapOf()
+        // 迁移：旧版已有读数但历史表为空时补录进去
+        var migrated = false
+        for (r in listOfNotNull(previous, reading)) {
+            val key = r.roomNo.trim()
+            val v = r.numericValue
+            if (key.isNotEmpty() && v != null && v.isFinite() && historyMap[key].isNullOrEmpty()) {
+                historyMap[key] = listOf(ElectricityHistoryPoint(v, r.updatedAtMillis))
+                migrated = true
+            }
+        }
+        if (migrated) {
+            prefs.edit().putString("history_by_room_json", json.encodeToString(historyMap.toMap())).apply()
+        }
         val mode = runCatching {
             EcardQueryMode.valueOf(prefs.getString("query_mode", EcardQueryMode.LOGIN.name).orEmpty())
         }.getOrDefault(EcardQueryMode.LOGIN)
@@ -91,6 +129,7 @@ class EcardStore(context: Context) {
             roomNo = room,
             reading = reading,
             previousReading = previous,
+            historyByRoom = historyMap.toMap(),
             queryMode = mode,
             silentRefreshEnabled = prefs.getBoolean("silent_refresh", true),
             publicEndpointReady = cachedPublicBase != null,
@@ -107,6 +146,7 @@ class EcardStore(context: Context) {
         _state.update {
             it.copy(queryMode = mode, errorMessage = null, publicEndpointReady = cachedPublicBase != null)
         }
+        notifyElectricityWidget()
     }
 
     fun setSilentRefreshEnabled(enabled: Boolean) {
@@ -169,6 +209,7 @@ class EcardStore(context: Context) {
                 errorMessage = null
             )
         }
+        notifyElectricityWidget()
         refresh()
     }
 
@@ -194,17 +235,41 @@ class EcardStore(context: Context) {
 
     suspend fun refreshSilentlyIfNeeded(force: Boolean = false) {
         val cur = _state.value
-        if (!cur.silentRefreshEnabled || cur.queryMode != EcardQueryMode.LOGIN) return
-        if (!cur.isLoggedIn || cur.isLoading || cur.roomNo.trim().isEmpty()) return
+        if (!cur.silentRefreshEnabled) return
+        if (cur.queryMode == EcardQueryMode.LOGIN && !cur.isLoggedIn) return
+        val targetRoom = cur.roomNo.trim()
+        if (cur.isLoading || targetRoom.isEmpty()) return
         val now = System.currentTimeMillis()
-        if (!force && now - lastSilentRefreshAtMs < MIN_SILENT_INTERVAL_MS) return
+        if (!force) {
+            // 跨主 App ↔ 小组件竞态检查：25 秒租约内或 15 分钟内刚由小组件/主 App 成功拉取过则跳过
+            val inFlightRoom = prefs.getString("in_flight_room", null)
+            val inFlightUntil = prefs.getLong("in_flight_until", 0L)
+            if (inFlightRoom == targetRoom && now < inFlightUntil) return
+            val persistedReading = prefs.getString("reading_json", null)?.let {
+                runCatching { json.decodeFromString<ElectricityReading>(it) }.getOrNull()
+            }
+            val latestSuccess = maxOf(
+                lastSilentRefreshAtMs,
+                if (persistedReading?.roomNo == targetRoom) persistedReading.updatedAtMillis else 0L
+            )
+            if (latestSuccess > 0L && now - latestSuccess < MIN_SILENT_INTERVAL_MS) {
+                // 若小组件刚更新了本地读数，同步刷进内存状态
+                if (persistedReading != null && persistedReading.updatedAtMillis > (cur.reading?.updatedAtMillis ?: 0L)) {
+                    val historyMap = prefs.getString("history_by_room_json", null)?.let {
+                        runCatching { json.decodeFromString<Map<String, List<ElectricityHistoryPoint>>>(it) }.getOrNull()
+                    } ?: cur.historyByRoom
+                    _state.update { it.copy(reading = persistedReading, historyByRoom = historyMap) }
+                }
+                return
+            }
+        }
         lastSilentRefreshAtMs = now
         refresh(silent = true)
     }
 
     suspend fun refresh(silent: Boolean = false) {
         if (_state.value.queryMode == EcardQueryMode.PUBLIC) {
-            queryPublic()
+            queryPublic(silent = silent)
             return
         }
         val cur = _state.value
@@ -252,37 +317,60 @@ class EcardStore(context: Context) {
         }
     }
 
-    private suspend fun queryPublic(): Boolean {
+    private suspend fun queryPublic(silent: Boolean = false): Boolean {
         val cur = _state.value
         val room = cur.roomNo.trim()
         if (room.isEmpty()) {
-            _state.update { it.copy(errorMessage = "请先设置宿舍号（如 1-101）") }
+            if (!silent) _state.update { it.copy(errorMessage = "请先设置宿舍号（如 1-101）") }
             return false
         }
         val now = System.currentTimeMillis()
         if (now < cur.quotaCooldownUntilMs) {
-            val minutes = ((cur.quotaCooldownUntilMs - now) / 60_000L).toInt() + 1
-            _state.update { it.copy(errorMessage = "当前查询人数过多，请 $minutes 分钟后再试") }
+            if (!silent) {
+                val minutes = ((cur.quotaCooldownUntilMs - now) / 60_000L).toInt() + 1
+                _state.update { it.copy(errorMessage = "当前查询人数过多，请 $minutes 分钟后再试") }
+            }
             return false
         }
-        val fresh = nextFresh(now)
-        _state.update { it.copy(isLoading = true, errorMessage = null) }
+        if (cur.isLoading) return false
+        val fresh = if (silent) false else nextFresh(now)
+        _state.update { it.copy(isLoading = true, errorMessage = if (silent) it.errorMessage else null) }
+        prefs.edit()
+            .putString("in_flight_room", room)
+            .putLong("in_flight_until", System.currentTimeMillis() + 25_000L)
+            .apply()
         return try {
             val res = PublicElectricityClient.query(room, fresh, cachedPublicBase)
             cachedPublicBase = res.baseUrl
             prefs.edit().putString("public_base", res.baseUrl).apply()
+            lastSilentRefreshAtMs = System.currentTimeMillis()
             saveReading(res.reading)
-            markManualSuccess(System.currentTimeMillis())
+            if (!silent) markManualSuccess(System.currentTimeMillis())
             _state.update { it.copy(publicEndpointReady = true) }
             true
         } catch (e: PublicQueryException) {
-            applyPublicError(e)
+            if (!silent || _state.value.reading == null) {
+                applyPublicError(e)
+            } else {
+                val cooldownUntil = if (e.retryAfterSeconds > 0) {
+                    (System.currentTimeMillis() + e.retryAfterSeconds * 1000L).also {
+                        prefs.edit().putLong("quota_cooldown_until", it).apply()
+                    }
+                } else _state.value.quotaCooldownUntilMs
+                _state.update { it.copy(isLoading = false, quotaCooldownUntilMs = cooldownUntil) }
+            }
             false
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            applyPublicError(PublicQueryException(t.message ?: "查询失败，请稍后重试", endpointUnusable = true))
+            if (!silent || _state.value.reading == null) {
+                applyPublicError(PublicQueryException(t.message ?: "查询失败，请稍后重试", endpointUnusable = true))
+            } else {
+                _state.update { it.copy(isLoading = false) }
+            }
             false
+        } finally {
+            prefs.edit().remove("in_flight_room").remove("in_flight_until").apply()
         }
     }
 
@@ -328,39 +416,78 @@ class EcardStore(context: Context) {
     }
 
     fun logout() {
+        // 仅注销登录态与凭据，保留按宿舍号入库的电费历史查询记录
         secure.putSecret("username", null)
         secure.putSecret("password", null)
         prefs.edit()
-            .remove("room_no")
-            .remove("reading_json")
-            .remove("previous_reading_json")
             .remove("last_manual_query_at")
             .remove("last_manual_success_at")
             .apply()
         cachedSession = null
-        _state.value = _state.value.copy(
-            isLoggedIn = false,
-            username = "",
-            roomNo = "",
-            reading = null,
-            previousReading = null,
-            errorMessage = null
-        )
+        _state.update {
+            it.copy(
+                isLoggedIn = false,
+                username = "",
+                errorMessage = null
+            )
+        }
     }
 
     /**
-     * 写入一次成功查询的结果：旧的当前值降为「上一次」，再往前的记录只在这一步才被丢弃，
-     * 查询失败时两份记录都原样保留。
+     * 写入一次成功查询的结果：旧的当前值降为「上一次」，并按宿舍号追加进历史记录。
      */
     private fun saveReading(r: ElectricityReading) {
         val old = _state.value.reading
         val previous = if (old != null && old.roomNo == r.roomNo) old else null
+        val updatedHistory = appendHistory(_state.value.historyByRoom, r)
         prefs.edit()
             .putString("reading_json", json.encodeToString(r))
             .putString("previous_reading_json", previous?.let { json.encodeToString(it) })
+            .putString("history_by_room_json", json.encodeToString(updatedHistory))
             .apply()
+        AppLog.i("宿舍电费查询成功", "${r.roomNo} · ${r.remainingText}")
         _state.update {
-            it.copy(reading = r, previousReading = previous, isLoading = false, errorMessage = null)
+            it.copy(
+                reading = r,
+                previousReading = previous,
+                historyByRoom = updatedHistory,
+                isLoading = false,
+                errorMessage = null
+            )
         }
+        notifyElectricityWidget()
+    }
+
+    private fun notifyElectricityWidget() {
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { ElectricityGlanceWidget().updateAll(appContext) }
+            if (_state.value.queryMode == EcardQueryMode.PUBLIC) {
+                ElectricityWidgetScheduler.scheduleNext(appContext)
+            }
+        }
+    }
+
+    private fun appendHistory(
+        current: Map<String, List<ElectricityHistoryPoint>>,
+        r: ElectricityReading
+    ): Map<String, List<ElectricityHistoryPoint>> {
+        val key = r.roomNo.trim()
+        val value = r.numericValue
+        if (key.isEmpty() || value == null || !value.isFinite()) return current
+        val existing = current[key].orEmpty()
+        val point = ElectricityHistoryPoint(value, r.updatedAtMillis)
+        val last = existing.lastOrNull()
+        if (last != null &&
+            abs(last.recordedAtMillis - point.recordedAtMillis) < 1000L &&
+            abs(last.value - point.value) < 0.0001
+        ) {
+            return current
+        }
+        val cutoff = System.currentTimeMillis() - 30L * 24L * 3600L * 1000L
+        val nextList = (existing + point)
+            .filter { it.recordedAtMillis >= cutoff }
+            .sortedBy { it.recordedAtMillis }
+            .takeLast(200)
+        return current + (key to nextList)
     }
 }

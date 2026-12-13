@@ -1,8 +1,15 @@
 package com.ttandev.wenttoschool.ui.screens
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -47,6 +54,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -64,6 +72,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,7 +82,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
@@ -82,6 +90,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -398,6 +410,7 @@ fun DetailedSettingsScreen(
     showerState: ShowerUiState,
     ecardState: EcardUiState,
     backdrop: Backdrop?,
+    onShowToast: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
@@ -415,6 +428,21 @@ fun DetailedSettingsScreen(
     var widgetModeMenuExpanded by remember { mutableStateOf(false) }
     val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
     val localBackdrop = rememberLayerBackdrop()
+
+    // 「用水状态通知」：Android 13+ 需要运行时授权，被拒后引导到系统设置
+    var notifyGranted by remember { mutableStateOf(notificationsAllowed(context)) }
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifyGranted = granted
+        showerStore.setNotifyEnabled(granted)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) notifyGranted = notificationsAllowed(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Box(
         modifier = Modifier
@@ -449,7 +477,7 @@ fun DetailedSettingsScreen(
 
                 InsetGroupedSection(
                     title = "打开时静默刷新",
-                    footer = "打开 App 或回到前台时自动刷新，三项共用同一刷新时机；关闭后只能手动刷新。"
+                    footer = "关闭后只能手动刷新"
                 ) {
                     InsetGroupedRow(
                         title = "教务课程表",
@@ -475,19 +503,18 @@ fun DetailedSettingsScreen(
                             )
                         }
                     )
-                    val publicMode = ecardState.queryMode == EcardQueryMode.PUBLIC
                     InsetGroupedRow(
                         title = "宿舍电费",
-                        subtitle = if (publicMode) "免登录查询模式下不可开启" else null,
                         icon = Icons.Rounded.AutoAwesome,
                         iconTint = colors.accentOrange,
                         showChevron = false,
                         showDivider = false,
                         trailing = {
                             IosSwitch(
-                                checked = ecardState.silentRefreshEnabled && !publicMode,
-                                onCheckedChange = { if (!publicMode) ecardStore.setSilentRefreshEnabled(it) },
-                                modifier = Modifier.alpha(if (publicMode) 0.4f else 1f)
+                                checked = ecardState.silentRefreshEnabled,
+                                onCheckedChange = { checked ->
+                                    ecardStore.setSilentRefreshEnabled(checked)
+                                }
                             )
                         }
                     )
@@ -592,6 +619,43 @@ fun DetailedSettingsScreen(
                             )
                         }
                     )
+                }
+
+                InsetGroupedSection(
+                    title = "通知",
+                    footer = "关闭后用水期间不再显示通知栏计时与「停止用水」按钮，App 退到后台时可能被系统回收。"
+                ) {
+                    InsetGroupedRow(
+                        title = "用水状态通知",
+                        icon = Icons.Rounded.Notifications,
+                        iconTint = colors.accentRed,
+                        showChevron = false,
+                        showDivider = !notifyGranted,
+                        trailing = {
+                            IosSwitch(
+                                checked = showerState.notifyEnabled,
+                                onCheckedChange = { checked ->
+                                    when {
+                                        !checked -> showerStore.setNotifyEnabled(false)
+                                        notifyGranted -> showerStore.setNotifyEnabled(true)
+                                        else -> notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                            )
+                        }
+                    )
+                    if (!notifyGranted) {
+                        InsetGroupedRow(
+                            title = "前往系统设置开启通知",
+                            showDivider = false,
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                )
+                            }
+                        )
+                    }
                 }
 
                 InsetGroupedSection(
@@ -1101,3 +1165,8 @@ fun VersionScreen(onBack: () -> Unit) {
         }
     }
 }
+
+private fun notificationsAllowed(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED

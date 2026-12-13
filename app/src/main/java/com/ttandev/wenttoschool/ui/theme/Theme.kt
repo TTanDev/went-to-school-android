@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,13 +54,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
+import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.AppAppearance
 
 @Immutable
@@ -483,5 +488,50 @@ fun GlassPillBadge(
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+/**
+ * 顶部轻提示气泡，全 App 共用（用水提示、设置提示等）。
+ * 背景跟随外观主题：浅色纯白、深色纯黑；深色下页面背景同为纯黑，靠细描边区分边界。
+ */
+@Composable
+fun WtsToast(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWtsColors.current
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = if (colors.isDark) Color.Black else Color.White,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (colors.isDark) Color(0x40FFFFFF) else Color(0x1A000000)
+        ),
+        shadowElevation = 14.dp,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 18.dp, top = 10.dp, bottom = 10.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.app_icon),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = message,
+                color = colors.primaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 270.dp)
+            )
+        }
     }
 }

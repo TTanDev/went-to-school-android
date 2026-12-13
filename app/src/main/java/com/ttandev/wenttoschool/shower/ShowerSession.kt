@@ -92,4 +92,18 @@ class ShowerSession(context: Context) {
     fun clearKickedReason() {
         _state.value = _state.value.copy(kickedReason = null)
     }
+
+    fun isRememberPassword(): Boolean = secure.getSecret("remember_password") != "false"
+    fun savedPhone(): String = secure.getSecret("saved_phone").orEmpty()
+    fun savedPassword(): String = if (isRememberPassword()) secure.getSecret("saved_password").orEmpty() else ""
+
+    fun savePasswordCredentials(phone: String, password: String, remember: Boolean) {
+        secure.putSecret("remember_password", if (remember) "true" else "false")
+        secure.putSecret("saved_phone", phone)
+        if (remember) {
+            secure.putSecret("saved_password", password)
+        } else {
+            secure.putSecret("saved_password", null)
+        }
+    }
 }

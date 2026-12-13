@@ -213,7 +213,7 @@ fun EcardLoginScreen(
             } else {
                 InsetGroupedSection(
                     title = "免登录公共查询",
-                    footer = "由同学自建的公开查询端点提供，无需登录一卡通账号。查询端点由 App 自动获取与切换，不展示地址；此模式只能手动刷新，不会自动查询。"
+                    footer = "由同学自建的公开查询端点提供，无需登录一卡通账号。查询端点由 App 自动获取与切换，不展示地址。"
                 ) {
                     InsetGroupedRow(
                         title = "获取接口",

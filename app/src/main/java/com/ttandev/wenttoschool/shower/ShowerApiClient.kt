@@ -108,8 +108,9 @@ class ShowerApiClient(private val session: ShowerSession) {
             client.newCall(req).execute().use { resp ->
                 val ms = System.currentTimeMillis() - start
                 val body = resp.body?.string().orEmpty()
-                if (tag != "walletHeartbeat" && tag != "queryUsing") {
-                    AppLog.i("HTTP ${resp.code} $method $path (${ms}ms)")
+                if (tag != "walletHeartbeat" && tag != "queryUsing" && tag != "kickProbe") {
+                    val tagSuffix = if (!tag.isNullOrBlank()) " [$tag]" else ""
+                    AppLog.i("HTTP ${resp.code} $method $path (${ms}ms)$tagSuffix")
                 }
                 if (resp.code == 401 || resp.code == 403) {
                     throw ShowerApiException.Unauthorized(resp.code)
@@ -133,7 +134,12 @@ class ShowerApiClient(private val session: ShowerSession) {
     inline fun <reified T> decode(raw: String): ApiResponse<T> {
         val resp = decodeShell<T>(raw)
         if (!resp.success) {
-            throw ShowerApiException.Business(resp.errorCode ?: -1, resp.displayMessage ?: "请求失败")
+            val code = resp.errorCode ?: -1
+            val msg = resp.displayMessage ?: "请求失败"
+            if (!(code == 12 && msg.trim() == "无效支付配置")) {
+                AppLog.w("接口返回异常（$code）", msg)
+            }
+            throw ShowerApiException.Business(code, msg)
         }
         return resp
     }

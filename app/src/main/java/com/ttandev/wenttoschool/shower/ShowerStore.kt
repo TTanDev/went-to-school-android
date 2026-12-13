@@ -1,7 +1,9 @@
 package com.ttandev.wenttoschool.shower
 
 import android.content.Context
+import androidx.glance.appwidget.updateAll
 import com.ttandev.wenttoschool.core.AppLog
+import com.ttandev.wenttoschool.widget.ShowerGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,7 @@ data class ShowerUiState(
     val deductingDate: String? = null,
     val showSpendingTrend: Boolean = true,
     val silentRefreshBalance: Boolean = true,
+    val notifyEnabled: Boolean = true,
     val toastMessage: String? = null,
     val errorMessage: String? = null,
     val kickedReason: String? = null
@@ -97,6 +100,18 @@ class ShowerStore(private val context: Context) {
         _state.value = _state.value.copy(silentRefreshBalance = enabled)
     }
 
+    /** 「用水状态通知」开关：关闭后用水期间不再挂常驻通知（前台服务一并停止） */
+    fun setNotifyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("notify_enabled", enabled).apply()
+        _state.value = _state.value.copy(notifyEnabled = enabled)
+        val order = _state.value.activeOrder ?: return
+        if (enabled) {
+            ShowerForegroundService.start(context, order.device.displayName, order.startedAtMillis)
+        } else {
+            ShowerForegroundService.stop(context)
+        }
+    }
+
     /** 只刷新余额，不拉账单；供「打开时静默刷新 · 趣智校园余额」使用 */
     suspend fun refreshBalanceSilently() {
         if (!session.current.isLoggedIn || !_state.value.silentRefreshBalance) return
@@ -105,9 +120,11 @@ class ShowerStore(private val context: Context) {
         if (session.generation != gen) return
         val money = wallet.money ?: return
         prefs.edit().putString("wallet_balance", money.toString()).apply()
+        AppLog.i("钱包余额：$money")
         if (_state.value.walletBalance != money) {
             _state.value = _state.value.copy(walletBalance = money)
         }
+        scope.launch(Dispatchers.IO) { runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) } }
     }
 
     private fun loadInitial(): ShowerUiState {
@@ -118,6 +135,7 @@ class ShowerStore(private val context: Context) {
         val wallet = prefs.getString("wallet_balance", null)?.toDoubleOrNull()
         val showTrend = prefs.getBoolean("show_spending_trend", true)
         val silentBalance = prefs.getBoolean("silent_refresh_balance", true)
+        val notify = prefs.getBoolean("notify_enabled", true)
         return ShowerUiState(
             isLoggedIn = s.isLoggedIn,
             telephone = s.telephone,
@@ -125,7 +143,8 @@ class ShowerStore(private val context: Context) {
             walletBalance = wallet,
             favoriteDevices = favorites,
             showSpendingTrend = showTrend,
-            silentRefreshBalance = silentBalance
+            silentRefreshBalance = silentBalance,
+            notifyEnabled = notify
         )
     }
 
@@ -133,9 +152,11 @@ class ShowerStore(private val context: Context) {
     fun clearError() { _state.value = _state.value.copy(errorMessage = null) }
     fun dismissBleFallback() { _state.value = _state.value.copy(bleFallbackDevice = null) }
 
-    suspend fun loginPassword(phone: String, password: String): Result<Unit> = runCatching {
-        val data = api.loginPassword(phone.trim(), password)
-        persistLogin(data, phone.trim())
+    suspend fun loginPassword(phone: String, password: String, rememberPassword: Boolean = true): Result<Unit> = runCatching {
+        val trimmedPhone = phone.trim()
+        val data = api.loginPassword(trimmedPhone, password)
+        session.savePasswordCredentials(trimmedPhone, password, rememberPassword)
+        persistLogin(data, trimmedPhone)
     }
 
     suspend fun sendSmsCode(phone: String): Result<Unit> = runCatching {
@@ -177,7 +198,8 @@ class ShowerStore(private val context: Context) {
         _state.value = ShowerUiState(
             favoriteDevices = _state.value.favoriteDevices,
             showSpendingTrend = _state.value.showSpendingTrend,
-            silentRefreshBalance = _state.value.silentRefreshBalance
+            silentRefreshBalance = _state.value.silentRefreshBalance,
+            notifyEnabled = _state.value.notifyEnabled
         )
     }
 
@@ -199,11 +221,11 @@ class ShowerStore(private val context: Context) {
             if (session.generation != gen) return@coroutineScope
 
             val walletYuan = wallet?.money ?: _state.value.walletBalance
-            if (refreshWallet) {
-                prefs.edit()
-                    .putString("wallet_balance", walletYuan?.toString().orEmpty())
-                    .apply()
-            }
+            prefs.edit().apply {
+                if (refreshWallet) putString("wallet_balance", walletYuan?.toString().orEmpty())
+                putString("widget_recent_bills_json", json.encodeToString(bills.take(3)))
+                putLong("widget_sync_ms", System.currentTimeMillis())
+            }.apply()
 
             _state.value = _state.value.copy(
                 walletBalance = walletYuan,
@@ -212,6 +234,7 @@ class ShowerStore(private val context: Context) {
                 displayName = account?.name?.takeIf { it.isNotBlank() } ?: _state.value.displayName,
                 isRefreshing = false
             )
+            scope.launch(Dispatchers.IO) { runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) } }
         }
     }
 
@@ -266,6 +289,54 @@ class ShowerStore(private val context: Context) {
             favoriteDevices = trimmed,
             toastMessage = if (existed) "已取消收藏" else "已收藏：${device.displayName}"
         )
+    }
+
+    /**
+     * 小组件点击「开阀 / 启动」触发：
+     * 先启动蓝牙扫描刷新附近水阀（最多 6 秒），匹配到目标设备后自动开水；若未搜到则弹窗提示。
+     */
+    suspend fun quickStartFromWidget() {
+        if (!session.current.isLoggedIn) {
+            _state.value = _state.value.copy(errorMessage = "请先登录趣智校园账号")
+            return
+        }
+        if (_state.value.isStarting || _state.value.activeOrder != null) return
+        val target = _state.value.favoriteDevices.firstOrNull()
+        _state.value = _state.value.copy(isStarting = true, startingText = "正在刷新附近水阀…")
+        ble.startScan()
+        var matched: DeviceInfo? = null
+        try {
+            val targetKey = target?.connectMac?.uppercase()
+            repeat(30) {
+                delay(200)
+                val discovered = ble.discovered.value
+                val resolved = _state.value.resolvedBleDevices
+                if (target != null && !targetKey.isNullOrEmpty()) {
+                    val seen = discovered.any { it.snCode.equals(targetKey, ignoreCase = true) }
+                    if (seen) {
+                        matched = resolved[targetKey] ?: target
+                        return@repeat
+                    }
+                } else if (resolved.isNotEmpty()) {
+                    matched = resolved.values.first()
+                    return@repeat
+                }
+            }
+        } finally {
+            ble.stopScan()
+        }
+
+        val deviceToStart = matched
+        if (deviceToStart == null) {
+            _state.value = _state.value.copy(
+                isStarting = false,
+                startingText = "",
+                errorMessage = "未搜到附近水阀，请靠近热水器并开启蓝牙后重试"
+            )
+            return
+        }
+        _state.value = _state.value.copy(isStarting = false, startingText = "")
+        startDevice(deviceToStart)
     }
 
     suspend fun startDevice(device: DeviceInfo, forceBle: Boolean = false) {
@@ -446,7 +517,9 @@ class ShowerStore(private val context: Context) {
             activeOrder = order,
             toastMessage = "已开启：${order.device.displayName}"
         )
-        ShowerForegroundService.start(context, order.device.displayName, order.startedAtMillis)
+        if (_state.value.notifyEnabled) {
+            ShowerForegroundService.start(context, order.device.displayName, order.startedAtMillis)
+        }
     }
 
     suspend fun stopActiveOrder() {
@@ -651,6 +724,7 @@ class ShowerStore(private val context: Context) {
         _state.value = ShowerUiState(
             showSpendingTrend = _state.value.showSpendingTrend,
             silentRefreshBalance = _state.value.silentRefreshBalance,
+            notifyEnabled = _state.value.notifyEnabled,
             kickedReason = reason
         )
     }
