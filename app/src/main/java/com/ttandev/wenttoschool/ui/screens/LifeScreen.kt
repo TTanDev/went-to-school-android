@@ -1,5 +1,7 @@
 package com.ttandev.wenttoschool.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +63,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,11 +106,27 @@ fun LifeScreen(
     onOpenExams: () -> Unit,
     onOpenActiveShower: () -> Unit,
     onStopShower: () -> Unit,
+    scrollToElectricityTrigger: Int = 0,
+    consumedScrollToElectricityTrigger: Int = 0,
+    onMarkScrollToElectricityConsumed: (Int) -> Unit = {},
     bottomBarPadding: PaddingValues
 ) {
     val colors = LocalWtsColors.current
+    val scrollState = rememberScrollState()
+    var electricitySectionY by remember { mutableIntStateOf(0) }
     var showRoomDialog by remember { mutableStateOf(false) }
     var roomDraft by remember { mutableStateOf("") }
+
+    LaunchedEffect(scrollToElectricityTrigger) {
+        if (scrollToElectricityTrigger > consumedScrollToElectricityTrigger) {
+            onMarkScrollToElectricityConsumed(scrollToElectricityTrigger)
+            delay(140)
+            scrollState.animateScrollTo(
+                value = (electricitySectionY - 40).coerceAtLeast(0),
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     val gradesSubtitle = remember(academicState.grades) {
         val summary = academicState.grades?.primarySummary
@@ -133,7 +153,7 @@ fun LifeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp)
             .padding(top = 18.dp, bottom = bottomBarPadding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -317,7 +337,12 @@ fun LifeScreen(
         // 宿舍电费卡片（缴费一卡通 / 免登录公共查询，位于校园洗浴下方）
         val publicMode = ecardState.queryMode == EcardQueryMode.PUBLIC
         val electricityActive = publicMode || ecardState.isLoggedIn
-        InsetGroupedSection(title = "宿舍电费") {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { electricitySectionY = it.positionInParent().y.toInt() }
+        ) {
+            InsetGroupedSection(title = "宿舍电费") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -459,6 +484,7 @@ fun LifeScreen(
                     }
                 }
             }
+        }
         }
 
         // 学业服务卡片（1:1 复刻 iOS）

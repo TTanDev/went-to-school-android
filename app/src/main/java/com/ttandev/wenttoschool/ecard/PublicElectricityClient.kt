@@ -45,14 +45,18 @@ data class PublicQueryResult(
 /**
  * 免登录公共电费查询端点客户端。
  *
- * 端点列表由 OSS 上的 port.json 维护（接口地址不展示给用户），按顺序探测 /healthy 选出第一个可用端点。
+ * 节点清单由网关 https://cxwg.ttan.xin/port 维护（接口地址不展示给用户），按顺序探测 /healthy 选出第一个可用端点。
  * 端点是全校共享的配额池，客户端只做「不重试、不刷接口」的处理：
  * 429 直接按返回的分钟数冷却，500/502 不自动重试，查询超时留给服务端完成它自己的重试。
  */
 object PublicElectricityClient {
-    const val PORT_LIST_URL = "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/port.json"
+    const val PORT_LIST_URL = "https://cxwg.ttan.xin/port"
 
     private const val NO_ENDPOINT_MESSAGE = "当前无可用查询端点，请稍后再试"
+    private const val LIST_CACHE_TTL_MS = 15_000L
+
+    @Volatile private var cachedEndpoints: List<String> = emptyList()
+    @Volatile private var cachedAtMillis: Long = 0L
 
     private val json = Json { ignoreUnknownKeys = true }
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -74,8 +78,12 @@ object PublicElectricityClient {
         .callTimeout(40, TimeUnit.SECONDS)
         .build()
 
-    /** 拉取端点列表，容忍字符串 / 数组 / 对象三种写法，条目可写成域名或完整地址 */
-    suspend fun fetchEndpoints(): List<String> = withContext(Dispatchers.IO) {
+    /** 从网关拉取节点清单（支持 15 秒本地缓存，节点异常时可跳过缓存重取） */
+    suspend fun fetchEndpoints(forceRefresh: Boolean = false): List<String> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedEndpoints.isNotEmpty() && now - cachedAtMillis < LIST_CACHE_TTL_MS) {
+            return@withContext cachedEndpoints
+        }
         val req = Request.Builder().url(PORT_LIST_URL).header("Cache-Control", "no-cache").build()
         val text = try {
             listClient.newCall(req).execute().use { resp ->
@@ -87,6 +95,8 @@ object PublicElectricityClient {
         }
         val endpoints = parseEndpoints(text)
         if (endpoints.isEmpty()) throw PublicQueryException(NO_ENDPOINT_MESSAGE)
+        cachedEndpoints = endpoints
+        cachedAtMillis = System.currentTimeMillis()
         endpoints
     }
 
@@ -152,7 +162,7 @@ object PublicElectricityClient {
      * 一个可用端点都没有时抛异常：全部因配额耗尽不可用时提示「查询人数过多」，否则提示无可用端点。
      */
     suspend fun resolveEndpoint(exclude: Set<String> = emptySet()): String {
-        val endpoints = fetchEndpoints().filterNot { exclude.contains(it) }
+        val endpoints = fetchEndpoints(forceRefresh = exclude.isNotEmpty()).filterNot { exclude.contains(it) }
         if (endpoints.isEmpty()) throw PublicQueryException(NO_ENDPOINT_MESSAGE)
         var quotaProbe: EndpointProbe? = null
         for (base in endpoints) {

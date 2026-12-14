@@ -153,8 +153,8 @@ class ShowerApiClient(private val session: ShowerSession) {
                 "telephone" to phone,
                 "password" to ShowerSigner.encryptPassword(password),
                 "type" to "0",
-                "phoneSystem" to "android",
-                "version" to "6.5.28"
+                "phoneSystem" to "ios",
+                "version" to "6.5.34"
             ),
             withAuth = false,
             tag = "login"
@@ -183,8 +183,8 @@ class ShowerApiClient(private val session: ShowerSession) {
                 "telephone" to phone,
                 "smsCode" to smsCode,
                 "type" to "5",
-                "phoneSystem" to "android",
-                "version" to "6.5.28"
+                "phoneSystem" to "ios",
+                "version" to "6.5.34"
             ),
             withAuth = false,
             tag = "smsLogin"
@@ -247,7 +247,7 @@ class ShowerApiClient(private val session: ShowerSession) {
             put("telephone", s.telephone)
             put("telPhone", s.telephone)
             put("phoneSystem", "WeChat")
-            put("version", "6.5.28")
+            put("version", "6.5.34")
         }.toString()
         return runCatching {
             val raw = postJson("/order/thirdTrade/single/json/pay", body, tag = "deduct")

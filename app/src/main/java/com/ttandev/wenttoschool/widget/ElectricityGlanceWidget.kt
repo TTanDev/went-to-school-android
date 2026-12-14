@@ -13,10 +13,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
@@ -30,12 +36,14 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.ttandev.wenttoschool.MainActivity
+import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.ecard.EcardQueryMode
 import com.ttandev.wenttoschool.ecard.ElectricityHistoryPoint
 import com.ttandev.wenttoschool.ecard.ElectricityReading
@@ -61,6 +69,8 @@ import kotlin.math.abs
  *   并同步写入按宿舍号隔离的历史记录表。
  */
 class ElectricityGlanceWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val prefs = context.getSharedPreferences("wts_ecard_cache", Context.MODE_PRIVATE)
         val json = Json { ignoreUnknownKeys = true }
@@ -115,35 +125,48 @@ private fun ElectricityWidgetContent(
     val primary = Color(0xFF1C1C1E)
     val secondary = Color(0xFF6E6E73)
 
+    val size = LocalSize.current
+    val w = size.width.value
+    val h = size.height.value
+    val compact = w < 138f || h < 138f
+    val tight = w < 120f || h < 120f
+    val pad = if (tight) 9.dp else if (compact) 11.dp else 14.dp
+    val iconSize = if (tight) 20.dp else 24.dp
+
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(22.dp)
             .background(ColorProvider(bgColor))
-            .clickable(actionStartActivity<MainActivity>())
-            .padding(14.dp)
+            .clickable(
+                actionStartActivity<MainActivity>(
+                    actionParametersOf(ActionParameters.Key<String>("widget_action") to "open_life_electricity")
+                )
+            )
+            .padding(pad)
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = GlanceModifier
-                        .width(24.dp)
-                        .height(24.dp)
-                        .cornerRadius(8.dp)
+                        .width(iconSize)
+                        .height(iconSize)
+                        .cornerRadius(7.dp)
                         .background(ColorProvider(Color(0x2EF58220))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "⚡",
-                        style = TextStyle(fontSize = 12.sp)
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_bolt),
+                        contentDescription = "宿舍电费",
+                        modifier = GlanceModifier.size(if (tight) 13.dp else 15.dp)
                     )
                 }
-                Spacer(GlanceModifier.width(6.dp))
+                Spacer(GlanceModifier.width(if (tight) 5.dp else 6.dp))
                 Text(
                     text = "宿舍电费",
                     style = TextStyle(
                         color = ColorProvider(primary),
-                        fontSize = 13.sp,
+                        fontSize = fixedSp(if (tight) 11.5f else 13f),
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
@@ -154,7 +177,7 @@ private fun ElectricityWidgetContent(
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
                     text = "请切换至免登录查询模式以使用电费小组件",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp),
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (tight) 10f else 11f)),
                     maxLines = 3
                 )
                 Spacer(GlanceModifier.defaultWeight())
@@ -162,24 +185,24 @@ private fun ElectricityWidgetContent(
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
                     text = "请先在 App 内设置宿舍号（如 1-101）",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp),
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (tight) 10f else 11f)),
                     maxLines = 3
                 )
                 Spacer(GlanceModifier.defaultWeight())
             } else {
-                Spacer(GlanceModifier.height(4.dp))
+                Spacer(GlanceModifier.height(if (tight) 2.dp else 4.dp))
                 Text(
                     text = "宿舍 $roomNo",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp),
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (tight) 9.5f else 11f)),
                     maxLines = 1
                 )
                 Spacer(GlanceModifier.defaultWeight())
                 val displayRemaining = remainingText ?: "-- 度"
-                val adaptiveFontSize = when {
-                    displayRemaining.length >= 9 -> 22.sp
-                    displayRemaining.length == 8 -> 26.sp
-                    else -> 30.sp
-                }
+                val availW = (w - pad.value * 2f - 6f).coerceAtLeast(56f)
+                val availH = (h - pad.value * 2f - if (tight) 48f else 58f).coerceAtLeast(18f)
+                val maxByW = fitTextSizeDp(displayRemaining, availW, minDp = 13f, maxDp = 26f)
+                val maxByH = (availH * 0.56f).coerceIn(13f, 26f)
+                val adaptiveFontSize = fixedSp(minOf(maxByW, maxByH))
                 Box(
                     modifier = GlanceModifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -195,6 +218,14 @@ private fun ElectricityWidgetContent(
                     )
                 }
                 Spacer(GlanceModifier.defaultWeight())
+                val footerText = listOfNotNull(deltaText, timeText).joinToString(" ")
+                val footerDp = fitTextSizeDp(
+                    footerText.ifEmpty { "±0.00度 12/14 16:00" },
+                    availWidthDp = availW,
+                    minDp = 8.0f,
+                    maxDp = if (compact) 9.5f else 10.0f
+                )
+                val footerSp = fixedSp(footerDp)
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -204,7 +235,7 @@ private fun ElectricityWidgetContent(
                             text = deltaText,
                             style = TextStyle(
                                 color = ColorProvider(accent),
-                                fontSize = 10.sp,
+                                fontSize = footerSp,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1
@@ -214,7 +245,7 @@ private fun ElectricityWidgetContent(
                     if (!timeText.isNullOrEmpty()) {
                         Text(
                             text = timeText,
-                            style = TextStyle(color = ColorProvider(secondary), fontSize = 10.sp),
+                            style = TextStyle(color = ColorProvider(secondary), fontSize = footerSp),
                             maxLines = 1
                         )
                     }

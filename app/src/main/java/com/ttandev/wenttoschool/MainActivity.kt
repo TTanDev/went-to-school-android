@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
@@ -17,7 +18,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var showerStore: ShowerStore
     private lateinit var ecardStore: EcardStore
     private val openShowerTrigger = mutableIntStateOf(0)
-    private val quickStartShowerTrigger = mutableIntStateOf(0)
+    private var widgetActionSeq = 0
+    private val widgetActionEvent = mutableStateOf<Pair<Int, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 showerStore = showerStore,
                 ecardStore = ecardStore,
                 openActiveShowerTrigger = openShowerTrigger.intValue,
-                quickStartShowerTrigger = quickStartShowerTrigger.intValue
+                widgetActionEvent = widgetActionEvent.value
             )
         }
     }
@@ -48,8 +50,10 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("open_shower_active", false) == true) {
             openShowerTrigger.intValue++
         }
-        if (intent?.getStringExtra("widget_action") == "quick_start_shower") {
-            quickStartShowerTrigger.intValue++
+        val action = intent?.getStringExtra("widget_action")
+        if (!action.isNullOrBlank()) {
+            widgetActionSeq++
+            widgetActionEvent.value = widgetActionSeq to action
         }
     }
 

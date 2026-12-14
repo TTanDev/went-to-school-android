@@ -129,7 +129,7 @@ fun MainApp(
     showerStore: ShowerStore,
     ecardStore: EcardStore,
     openActiveShowerTrigger: Int = 0,
-    quickStartShowerTrigger: Int = 0
+    widgetActionEvent: Pair<Int, String>? = null
 ) {
     val academicState by academicStore.state.collectAsState()
     val showerState by showerStore.state.collectAsState()
@@ -141,6 +141,8 @@ fun MainApp(
     val silentRefresh = remember { SilentRefreshCoordinator(academicStore, showerStore, ecardStore) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var lifeScrollToElectricityTrigger by remember { mutableIntStateOf(0) }
+    var consumedElectricityScrollTrigger by remember { mutableIntStateOf(0) }
     var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
     var appToast by remember { mutableStateOf<String?>(null) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
@@ -167,14 +169,47 @@ fun MainApp(
         }
     }
 
-    LaunchedEffect(quickStartShowerTrigger) {
-        if (quickStartShowerTrigger > 0) {
-            selectedTab = 1
-            if (showerState.activeOrder != null) {
-                push(AppRoute.ACTIVE_SHOWER)
-            } else {
-                push(AppRoute.SHOWER_DEVICES)
-                launch { showerStore.quickStartFromWidget() }
+    LaunchedEffect(widgetActionEvent) {
+        val action = widgetActionEvent?.second ?: return@LaunchedEffect
+        when (action) {
+            "open_timetable" -> {
+                backStack.clear()
+                selectedTab = 0
+            }
+            "open_life" -> {
+                backStack.clear()
+                selectedTab = 1
+            }
+            "open_life_electricity" -> {
+                backStack.clear()
+                selectedTab = 1
+                lifeScrollToElectricityTrigger++
+            }
+            "open_shower_devices" -> {
+                backStack.clear()
+                selectedTab = 1
+                if (showerState.isLoggedIn) {
+                    push(AppRoute.SHOWER_DEVICES)
+                }
+            }
+            "open_shower_bills" -> {
+                backStack.clear()
+                selectedTab = 1
+                if (showerState.isLoggedIn) {
+                    push(AppRoute.SHOWER_BILLS)
+                }
+            }
+            "quick_start_shower" -> {
+                backStack.clear()
+                selectedTab = 1
+                if (showerState.isLoggedIn) {
+                    if (showerState.activeOrder != null) {
+                        push(AppRoute.ACTIVE_SHOWER)
+                    } else {
+                        push(AppRoute.SHOWER_DEVICES)
+                        launch { showerStore.quickStartFromWidget() }
+                    }
+                }
             }
         }
     }
@@ -412,6 +447,9 @@ fun MainApp(
                                         },
                                         onOpenActiveShower = { push(AppRoute.ACTIVE_SHOWER) },
                                         onStopShower = { scope.launch { showerStore.stopActiveOrder() } },
+                                        scrollToElectricityTrigger = lifeScrollToElectricityTrigger,
+                                        consumedScrollToElectricityTrigger = consumedElectricityScrollTrigger,
+                                        onMarkScrollToElectricityConsumed = { consumedElectricityScrollTrigger = it },
                                         bottomBarPadding = bottomPadding
                                     )
                                     else -> MineScreen(

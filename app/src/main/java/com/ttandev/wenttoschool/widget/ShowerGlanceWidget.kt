@@ -144,60 +144,79 @@ private fun ShowerWidgetContent(
     val primary = Color(0xFF1C1C1E)
     val secondary = Color(0xFF6E6E73)
 
+    val openLifeAction = actionStartActivity<MainActivity>(
+        actionParametersOf(WIDGET_ACTION_EXTRA_KEY to "open_life")
+    )
+    val openDevicesAction = actionStartActivity<MainActivity>(
+        actionParametersOf(WIDGET_ACTION_EXTRA_KEY to "open_shower_devices")
+    )
+    val openBillsAction = actionStartActivity<MainActivity>(
+        actionParametersOf(WIDGET_ACTION_EXTRA_KEY to "open_shower_bills")
+    )
     val quickStartAction = actionStartActivity<MainActivity>(
         actionParametersOf(WIDGET_ACTION_EXTRA_KEY to "quick_start_shower")
     )
 
-    val isWide = LocalSize.current.width >= 220.dp
+    val size = LocalSize.current
+    val w = size.width.value
+    val h = size.height.value
+    val isWide = w >= 220f
+    val compactH = h < 140f
+    val tightH = h < 120f
+    val outerPad = if (tightH) 8.dp else if (compactH) 10.dp else 12.dp
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(22.dp)
             .background(ColorProvider(bgColor))
-            .padding(12.dp)
+            .padding(outerPad)
     ) {
         if (!isLoggedIn) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .clickable(actionStartActivity<MainActivity>()),
+                    .clickable(openLifeAction),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = "🚿", style = TextStyle(fontSize = 24.sp))
-                Spacer(GlanceModifier.height(6.dp))
+                Text(text = "🚿", style = TextStyle(fontSize = fixedSp(if (tightH) 20f else 24f)))
+                Spacer(GlanceModifier.height(if (tightH) 4.dp else 6.dp))
                 Text(
                     text = "洗刷刷",
-                    style = TextStyle(color = ColorProvider(primary), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (tightH) 12.5f else 14f), fontWeight = FontWeight.Bold)
                 )
                 Spacer(GlanceModifier.height(2.dp))
                 Text(
                     text = "打开 App 登录趣智校园",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp)
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (tightH) 10f else 11f))
                 )
             }
         } else if (isWide) {
+            val railW = if (w < 250f) 32.dp else 36.dp
+            val railGap = if (tightH) 4.dp else 6.dp
             Row(modifier = GlanceModifier.fillMaxSize()) {
                 Column(
                     modifier = GlanceModifier
-                        .width(36.dp)
+                        .width(railW)
                         .fillMaxHeight()
                 ) {
-                    RailTabButton("💧", selectedTab == 0, 0, accent, railInactive, primary)
-                    Spacer(GlanceModifier.height(6.dp))
-                    RailTabButton("¥", selectedTab == 1, 1, accent, railInactive, primary)
-                    Spacer(GlanceModifier.height(6.dp))
-                    RailTabButton("📄", selectedTab == 2, 2, accent, railInactive, primary)
+                    RailTabButton("💧", selectedTab == 0, 0, accent, railInactive, primary, compactH)
+                    Spacer(GlanceModifier.height(railGap))
+                    RailTabButton("¥", selectedTab == 1, 1, accent, railInactive, primary, compactH)
+                    Spacer(GlanceModifier.height(railGap))
+                    RailTabButton("📄", selectedTab == 2, 2, accent, railInactive, primary, compactH)
                 }
 
-                Spacer(GlanceModifier.width(10.dp))
+                Spacer(GlanceModifier.width(if (w < 250f) 8.dp else 10.dp))
 
                 Box(
                     modifier = GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight()
                 ) {
+                    val contentW = (w - outerPad.value * 2f - railW.value - if (w < 250f) 8f else 10f).coerceAtLeast(120f)
+                    val contentH = (h - outerPad.value * 2f).coerceAtLeast(70f)
                     when (selectedTab) {
                         0 -> WideDevicePage(
                             deviceName = deviceFullName ?: deviceShortName ?: "校园热水器",
@@ -208,7 +227,10 @@ private fun ShowerWidgetContent(
                             green = green,
                             primary = primary,
                             secondary = secondary,
-                            quickStartAction = quickStartAction
+                            openDevicesAction = openDevicesAction,
+                            quickStartAction = quickStartAction,
+                            contentW = contentW,
+                            contentH = contentH
                         )
                         1 -> WideBalancePage(
                             walletBalance = walletBalance,
@@ -216,42 +238,57 @@ private fun ShowerWidgetContent(
                             cardColor = cardColor,
                             accent = accent,
                             primary = primary,
-                            secondary = secondary
+                            secondary = secondary,
+                            openDevicesAction = openDevicesAction,
+                            contentW = contentW,
+                            contentH = contentH
                         )
                         else -> WideBillsPage(
                             bills = recentBills,
                             cardColor = cardColor,
                             primary = primary,
-                            secondary = secondary
+                            secondary = secondary,
+                            openBillsAction = openBillsAction,
+                            contentH = contentH
                         )
                     }
                 }
             }
         } else {
+            val gap = if (tightH) 4.dp else if (compactH) 6.dp else 8.dp
+            val btnH = if (tightH) 26.dp else if (compactH) 28.dp else 32.dp
+            val headerH = if (tightH) 15f else 18f
+            val cardAvailH = (h - outerPad.value * 2f - headerH - btnH.value - gap.value * 2f).coerceAtLeast(32f)
+            val cardAvailW = (w - outerPad.value * 2f - 14f).coerceAtLeast(60f)
+
             Column(modifier = GlanceModifier.fillMaxSize()) {
                 Row(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .clickable(actionStartActivity<MainActivity>()),
+                        .clickable(openDevicesAction),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = "●", style = TextStyle(color = ColorProvider(green), fontSize = 9.sp))
-                    Spacer(GlanceModifier.width(5.dp))
+                    Text(text = "●", style = TextStyle(color = ColorProvider(green), fontSize = fixedSp(8.5f)))
+                    Spacer(GlanceModifier.width(4.dp))
                     Text(
                         text = deviceShortName ?: "洗刷刷",
-                        style = TextStyle(color = ColorProvider(primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        style = TextStyle(
+                            color = ColorProvider(primary),
+                            fontSize = fixedSp(if (tightH) 11.5f else 13f),
+                            fontWeight = FontWeight.Bold
+                        ),
                         maxLines = 1
                     )
                 }
-                Spacer(GlanceModifier.height(8.dp))
+                Spacer(GlanceModifier.height(gap))
                 Box(
                     modifier = GlanceModifier
                         .fillMaxWidth()
                         .defaultWeight()
                         .cornerRadius(12.dp)
                         .background(ColorProvider(cardColor))
-                        .clickable(actionStartActivity<MainActivity>())
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .clickable(openDevicesAction)
+                        .padding(horizontal = 8.dp, vertical = if (tightH) 2.dp else if (compactH) 4.dp else 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -260,27 +297,33 @@ private fun ShowerWidgetContent(
                     ) {
                         Text(
                             text = if (lastConsume != null) "上次消费" else "趣智校园余额",
-                            style = TextStyle(color = ColorProvider(secondary), fontSize = 10.sp),
+                            style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (tightH) 9f else 10f)),
                             maxLines = 1
                         )
-                        Spacer(GlanceModifier.height(2.dp))
+                        Spacer(GlanceModifier.height(if (tightH) 1.dp else 2.dp))
                         val valueText = if (lastConsume != null) {
                             String.format(Locale.CHINA, "¥ %.2f", lastConsume)
                         } else {
                             walletBalance?.let { String.format(Locale.CHINA, "¥ %.2f", it) } ?: "¥ --"
                         }
+                        val maxByW = fitTextSizeDp(valueText, cardAvailW, minDp = 13f, maxDp = 20f)
+                        val maxByH = (cardAvailH * 0.36f).coerceIn(13f, 20f)
                         Text(
                             text = valueText,
-                            style = TextStyle(color = ColorProvider(primary), fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(
+                                color = ColorProvider(primary),
+                                fontSize = fixedSp(minOf(maxByW, maxByH)),
+                                fontWeight = FontWeight.Bold
+                            ),
                             maxLines = 1
                         )
                     }
                 }
-                Spacer(GlanceModifier.height(8.dp))
+                Spacer(GlanceModifier.height(gap))
                 Box(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .height(32.dp)
+                        .height(btnH)
                         .cornerRadius(10.dp)
                         .background(ColorProvider(accent))
                         .clickable(quickStartAction),
@@ -290,12 +333,16 @@ private fun ShowerWidgetContent(
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_power),
                             contentDescription = "开阀",
-                            modifier = GlanceModifier.size(14.dp)
+                            modifier = GlanceModifier.size(if (tightH) 12.dp else 14.dp)
                         )
                         Spacer(GlanceModifier.width(4.dp))
                         Text(
                             text = "开阀",
-                            style = TextStyle(color = ColorProvider(Color.White), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(
+                                color = ColorProvider(Color.White),
+                                fontSize = fixedSp(if (tightH) 11f else 12f),
+                                fontWeight = FontWeight.Bold
+                            ),
                             maxLines = 1
                         )
                     }
@@ -312,7 +359,8 @@ private fun androidx.glance.layout.ColumnScope.RailTabButton(
     targetTab: Int,
     accent: Color,
     inactiveBg: Color,
-    primary: Color
+    primary: Color,
+    compact: Boolean
 ) {
     Box(
         modifier = GlanceModifier
@@ -327,7 +375,7 @@ private fun androidx.glance.layout.ColumnScope.RailTabButton(
             text = symbol,
             style = TextStyle(
                 color = ColorProvider(if (active) Color.White else primary),
-                fontSize = 13.sp,
+                fontSize = fixedSp(if (compact) 11.5f else 13f),
                 fontWeight = FontWeight.Bold
             )
         )
@@ -344,18 +392,28 @@ private fun WideDevicePage(
     green: Color,
     primary: Color,
     secondary: Color,
-    quickStartAction: androidx.glance.action.Action
+    openDevicesAction: androidx.glance.action.Action,
+    quickStartAction: androidx.glance.action.Action,
+    contentW: Float,
+    contentH: Float
 ) {
+    val compact = contentH < 118f
+    val btnW = if (contentW < 185f) 52.dp else 64.dp
+    val cardW = (contentW - btnW.value - 24f).coerceAtLeast(70f)
+    val cardH = (contentH - if (compact) 24f else 30f).coerceAtLeast(44f)
+
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .clickable(openDevicesAction),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "●", style = TextStyle(color = ColorProvider(green), fontSize = 9.sp))
-            Spacer(GlanceModifier.width(5.dp))
+            Text(text = "●", style = TextStyle(color = ColorProvider(green), fontSize = fixedSp(8.5f)))
+            Spacer(GlanceModifier.width(4.dp))
             Text(
                 text = deviceName,
-                style = TextStyle(color = ColorProvider(primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (compact) 12f else 13f), fontWeight = FontWeight.Bold),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight()
             )
@@ -368,13 +426,13 @@ private fun WideDevicePage(
             ) {
                 Text(
                     text = "空闲",
-                    style = TextStyle(color = ColorProvider(green), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = ColorProvider(green), fontSize = fixedSp(if (compact) 9.5f else 10f), fontWeight = FontWeight.Bold),
                     maxLines = 1
                 )
             }
         }
 
-        Spacer(GlanceModifier.height(8.dp))
+        Spacer(GlanceModifier.height(if (compact) 5.dp else 8.dp))
 
         Row(
             modifier = GlanceModifier
@@ -387,25 +445,31 @@ private fun WideDevicePage(
                     .fillMaxHeight()
                     .cornerRadius(12.dp)
                     .background(ColorProvider(cardColor))
-                    .clickable(actionStartActivity<MainActivity>())
-                    .padding(10.dp),
+                    .clickable(openDevicesAction)
+                    .padding(if (compact) 6.dp else 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (lastConsume != null) "上次消费" else "趣智校园余额",
-                        style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp),
+                        style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (compact) 10f else 11f)),
                         maxLines = 1
                     )
-                    Spacer(GlanceModifier.height(4.dp))
+                    Spacer(GlanceModifier.height(if (compact) 2.dp else 4.dp))
                     val amountText = if (lastConsume != null) {
                         String.format(Locale.CHINA, "¥ %.2f", lastConsume)
                     } else {
                         walletBalance?.let { String.format(Locale.CHINA, "¥ %.2f", it) } ?: "¥ --"
                     }
+                    val maxByW = fitTextSizeDp(amountText, cardW, minDp = 15f, maxDp = 26f)
+                    val maxByH = (cardH * 0.38f).coerceIn(15f, 26f)
                     Text(
                         text = amountText,
-                        style = TextStyle(color = ColorProvider(primary), fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                        style = TextStyle(
+                            color = ColorProvider(primary),
+                            fontSize = fixedSp(minOf(maxByW, maxByH)),
+                            fontWeight = FontWeight.Bold
+                        ),
                         maxLines = 1
                     )
                 }
@@ -415,7 +479,7 @@ private fun WideDevicePage(
 
             Box(
                 modifier = GlanceModifier
-                    .width(64.dp)
+                    .width(btnW)
                     .fillMaxHeight()
                     .cornerRadius(12.dp)
                     .background(ColorProvider(accent))
@@ -425,7 +489,7 @@ private fun WideDevicePage(
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_power),
                     contentDescription = "启动水阀",
-                    modifier = GlanceModifier.size(26.dp)
+                    modifier = GlanceModifier.size(if (compact) 22.dp else 26.dp)
                 )
             }
         }
@@ -439,29 +503,43 @@ private fun WideBalancePage(
     cardColor: Color,
     accent: Color,
     primary: Color,
-    secondary: Color
+    secondary: Color,
+    openDevicesAction: androidx.glance.action.Action,
+    contentW: Float,
+    contentH: Float
 ) {
-    Column(modifier = GlanceModifier.fillMaxSize()) {
+    val compact = contentH < 118f
+    val showHint = contentH >= 116f
+    val cardH = (contentH - if (compact) 22f else 28f).coerceAtLeast(46f)
+    val balanceText = walletBalance?.let { String.format(Locale.CHINA, "¥ %.2f", it) } ?: "¥ --"
+    val maxByW = fitTextSizeDp(balanceText, (contentW - 20f).coerceAtLeast(80f), minDp = 16f, maxDp = 28f)
+    val maxByH = (cardH * if (showHint) 0.34f else 0.44f).coerceIn(16f, 28f)
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .clickable(openDevicesAction)
+    ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "我的余额",
-                style = TextStyle(color = ColorProvider(primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (compact) 12f else 13f), fontWeight = FontWeight.Bold),
                 maxLines = 1
             )
             Spacer(GlanceModifier.defaultWeight())
             if (syncAgo.isNotEmpty()) {
                 Text(
                     text = syncAgo,
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 10.sp),
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (compact) 9.5f else 10f)),
                     maxLines = 1
                 )
             }
         }
 
-        Spacer(GlanceModifier.height(8.dp))
+        Spacer(GlanceModifier.height(if (compact) 5.dp else 8.dp))
 
         Box(
             modifier = GlanceModifier
@@ -469,28 +547,34 @@ private fun WideBalancePage(
                 .defaultWeight()
                 .cornerRadius(12.dp)
                 .background(ColorProvider(cardColor))
-                .clickable(actionStartActivity<MainActivity>())
-                .padding(10.dp),
+                .clickable(openDevicesAction)
+                .padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "趣智校园余额",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp),
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (compact) 10f else 11f)),
                     maxLines = 1
                 )
-                Spacer(GlanceModifier.height(4.dp))
+                Spacer(GlanceModifier.height(if (compact) 2.dp else 3.dp))
                 Text(
-                    text = walletBalance?.let { String.format(Locale.CHINA, "¥ %.2f", it) } ?: "¥ --",
-                    style = TextStyle(color = ColorProvider(primary), fontSize = 30.sp, fontWeight = FontWeight.Bold),
+                    text = balanceText,
+                    style = TextStyle(
+                        color = ColorProvider(primary),
+                        fontSize = fixedSp(minOf(maxByW, maxByH)),
+                        fontWeight = FontWeight.Bold
+                    ),
                     maxLines = 1
                 )
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    text = "点击查看洗刷刷详情 ›",
-                    style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp),
-                    maxLines = 1
-                )
+                if (showHint) {
+                    Spacer(GlanceModifier.height(2.dp))
+                    Text(
+                        text = "点击查看洗刷刷详情 ›",
+                        style = TextStyle(color = ColorProvider(accent), fontSize = fixedSp(9.5f)),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -501,29 +585,38 @@ private fun WideBillsPage(
     bills: List<BillDTO>,
     cardColor: Color,
     primary: Color,
-    secondary: Color
+    secondary: Color,
+    openBillsAction: androidx.glance.action.Action,
+    contentH: Float
 ) {
+    val compact = contentH < 126f
+    val maxBills = when {
+        contentH >= 128f -> 3
+        contentH >= 80f -> 2
+        else -> 1
+    }
+
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .clickable(actionStartActivity<MainActivity>())
+            .clickable(openBillsAction)
     ) {
         Text(
             text = "近期账单",
-            style = TextStyle(color = ColorProvider(primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (compact) 12f else 13f), fontWeight = FontWeight.Bold),
             maxLines = 1
         )
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(if (compact) 4.dp else 6.dp))
         if (bills.isEmpty()) {
             Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "暂无消费记录",
-                    style = TextStyle(color = ColorProvider(secondary), fontSize = 11.sp)
+                    style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(11f))
                 )
             }
         } else {
-            bills.take(3).forEachIndexed { idx, bill ->
-                if (idx > 0) Spacer(GlanceModifier.height(4.dp))
+            bills.take(maxBills).forEachIndexed { idx, bill ->
+                if (idx > 0) Spacer(GlanceModifier.height(if (compact) 3.dp else 4.dp))
                 val rawName = bill.description.orEmpty().ifBlank { bill.deviceDescription.orEmpty() }.ifBlank { "校园洗浴" }
                 val shortName = run {
                     val i = rawName.lastIndexOf('）')
@@ -536,24 +629,24 @@ private fun WideBillsPage(
                         .fillMaxWidth()
                         .cornerRadius(8.dp)
                         .background(ColorProvider(cardColor))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
                             text = shortName,
-                            style = TextStyle(color = ColorProvider(primary), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (compact) 10.5f else 11f), fontWeight = FontWeight.Bold),
                             maxLines = 1
                         )
                         Text(
                             text = bill.effectiveDate.take(16),
-                            style = TextStyle(color = ColorProvider(secondary), fontSize = 9.sp),
+                            style = TextStyle(color = ColorProvider(secondary), fontSize = fixedSp(if (compact) 8.5f else 9f)),
                             maxLines = 1
                         )
                     }
                     Text(
                         text = amountStr,
-                        style = TextStyle(color = ColorProvider(primary), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = ColorProvider(primary), fontSize = fixedSp(if (compact) 10.5f else 11f), fontWeight = FontWeight.Bold),
                         maxLines = 1
                     )
                 }

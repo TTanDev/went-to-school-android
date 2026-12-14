@@ -27,8 +27,8 @@ data class ShowerSessionState(
             "projectId" to projectId,
             "telephone" to telephone,
             "telPhone" to telephone,
-            "phoneSystem" to "android",
-            "version" to "6.5.28"
+            "phoneSystem" to "ios",
+            "version" to "6.5.34"
         )
 }
 
