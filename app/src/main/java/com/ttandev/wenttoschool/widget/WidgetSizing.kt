@@ -7,9 +7,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * 将期望的逻辑字号（dp 基准）换算为不受系统字体缩放（含 Android 14+ 非线性 FontScaleConverter）
- * 撑爆的 sp：直接用系统实时 DisplayMetrics 反向二分求解，确保即使系统字体调到最大，
- * 渲染出的物理像素也严格等于目标 dp。
+ * 把期望的逻辑字号（dp 基准）换算成不受系统字体缩放撑爆的 sp。
+ * Android 14+ 的 FontScaleConverter 走了非线性曲线，直接除以 fontScale 会算偏，
+ * 干脆拿实时 DisplayMetrics 二分反推，就算系统字体拉满也能把小组件稳稳钉在目标 dp。
  */
 @Composable
 internal fun fixedSp(dpSize: Float): TextUnit {

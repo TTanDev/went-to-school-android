@@ -43,7 +43,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * 1:1 复刻 iOS CourseWidget（山峦天空渐变背景 + 日期/星期表头 + 节次/课名/教室焦点卡 + 下一节预览 + 剩余堂数）。
+ * 课程表桌面小组件：山峦天空渐变背景 + 日期/星期表头 + 焦点课程卡 + 下一节预览 + 剩余堂数。
  */
 class CourseGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
@@ -137,9 +137,10 @@ private fun CourseWidgetContent(
 ) {
     val size = LocalSize.current
     val h = size.height.value
-    val compact = h < 138f
+    val compact = h < 142f
     val tight = h < 118f
     val maxCourses = if (h >= 136f) 3 else 2
+    val availWidthDp = (size.width.value - if (tight) 20f else 28f).coerceAtLeast(120f)
 
     Box(
         modifier = GlanceModifier
@@ -151,10 +152,10 @@ private fun CourseWidgetContent(
                     actionParametersOf(ActionParameters.Key<String>("widget_action") to "open_timetable")
                 )
             )
-            .padding(horizontal = if (tight) 10.dp else 14.dp, vertical = if (tight) 8.dp else if (compact) 10.dp else 12.dp)
+            .padding(horizontal = if (tight) 10.dp else 14.dp, vertical = if (tight) 8.dp else 11.dp)
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
-            // 顶部日期 + 星期（23:00 后右上角显示「明天」胶囊）
+            // 顶部日期 + 星期（23:00 后右上角挂「明天」胶囊）
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -163,7 +164,7 @@ private fun CourseWidgetContent(
                     text = dateText,
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = fixedSp(if (tight) 11f else 12f),
+                        fontSize = fixedSp(if (tight) 11.5f else 13f),
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
@@ -173,7 +174,7 @@ private fun CourseWidgetContent(
                     text = weekdayText,
                     style = TextStyle(
                         color = ColorProvider(Color(0xB3FFFFFF)),
-                        fontSize = fixedSp(if (tight) 11f else 12f)
+                        fontSize = fixedSp(if (tight) 11.5f else 13f)
                     ),
                     maxLines = 1
                 )
@@ -189,7 +190,7 @@ private fun CourseWidgetContent(
                             text = "明天",
                             style = TextStyle(
                                 color = ColorProvider(Color.White),
-                                fontSize = fixedSp(9.5f),
+                                fontSize = fixedSp(10f),
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1
@@ -198,27 +199,33 @@ private fun CourseWidgetContent(
                 }
             }
 
-            Spacer(GlanceModifier.height(if (tight) 4.dp else if (compact) 6.dp else 8.dp))
+            Spacer(GlanceModifier.height(if (tight) 3.dp else 6.dp))
 
-            when {
-                !hasTimetable -> {
-                    Text(
-                        text = "打开 App 同步教务课表",
-                        style = TextStyle(color = ColorProvider(Color(0xCCFFFFFF)), fontSize = fixedSp(12.5f))
-                    )
-                }
-                !hasItems -> {
-                    Text(
-                        text = if (isTomorrow) "明天没有课" else "今天没有课",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xCCFFFFFF)),
-                            fontSize = fixedSp(if (tight) 13.5f else 15f),
-                            fontWeight = FontWeight.Medium
+            // 中间主内容区挂 defaultWeight()，确保底部的「还有 X 堂课」永远不会被挤出小组件边界
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                when {
+                    !hasTimetable -> {
+                        Text(
+                            text = "打开 App 同步教务课表",
+                            style = TextStyle(color = ColorProvider(Color(0xCCFFFFFF)), fontSize = fixedSp(13.5f))
                         )
-                    )
-                }
-                widgetMode == 2 && remaining.isNotEmpty() -> {
-                    Column(modifier = GlanceModifier.fillMaxWidth()) {
+                    }
+                    !hasItems -> {
+                        Text(
+                            text = if (isTomorrow) "明天没有课" else "今天没有课",
+                            style = TextStyle(
+                                color = ColorProvider(Color(0xCCFFFFFF)),
+                                fontSize = fixedSp(if (tight) 14f else 16f),
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
+                    widgetMode == 2 && remaining.isNotEmpty() -> {
                         remaining.take(maxCourses).forEachIndexed { idx, c ->
                             Row(
                                 modifier = GlanceModifier.fillMaxWidth(),
@@ -228,7 +235,7 @@ private fun CourseWidgetContent(
                                     text = c.periodLabel(),
                                     style = TextStyle(
                                         color = ColorProvider(Color(0xDDFFFFFF)),
-                                        fontSize = fixedSp(if (tight) 10f else 11f),
+                                        fontSize = fixedSp(if (tight) 10.5f else 12f),
                                         fontWeight = FontWeight.Bold
                                     ),
                                     maxLines = 1
@@ -238,7 +245,7 @@ private fun CourseWidgetContent(
                                     text = c.name,
                                     style = TextStyle(
                                         color = ColorProvider(Color.White),
-                                        fontSize = fixedSp(if (tight) 11f else 12f),
+                                        fontSize = fixedSp(if (tight) 11.5f else 13f),
                                         fontWeight = FontWeight.Medium
                                     ),
                                     maxLines = 1
@@ -249,64 +256,68 @@ private fun CourseWidgetContent(
                             }
                         }
                     }
-                }
-                headline != null -> {
-                    // 主焦点课程（节次 -> 课名 -> 教室）
-                    Text(
-                        text = "${headline.periodLabel()}  ${PeriodSchedule.range(headline.startPeriod, headline.endPeriod)}",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xCCFFFFFF)),
-                            fontSize = fixedSp(if (tight) 10.5f else 12f),
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(GlanceModifier.height(2.dp))
-                    Text(
-                        text = headline.name,
-                        style = TextStyle(
-                            color = ColorProvider(Color.White),
-                            fontSize = fixedSp(if (tight) 14f else 16f),
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = if (tight) 1 else 2
-                    )
-                    val detail = headline.room.ifEmpty { headline.teacher }
-                    if (detail.isNotEmpty()) {
+                    headline != null -> {
+                        val nameDp = fitTextSizeDp(
+                            text = headline.name,
+                            availWidthDp = availWidthDp,
+                            minDp = if (tight) 10.5f else 11.5f,
+                            maxDp = if (tight) 14.5f else 16.5f
+                        )
+                        Text(
+                            text = headline.periodLabel(),
+                            style = TextStyle(
+                                color = ColorProvider(Color(0xC2FFFFFF)),
+                                fontSize = fixedSp(if (tight) 11f else 13f),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
                         Spacer(GlanceModifier.height(2.dp))
                         Text(
-                            text = detail,
-                            style = TextStyle(color = ColorProvider(Color(0xC2FFFFFF)), fontSize = fixedSp(if (tight) 10f else 11f)),
+                            text = headline.name,
+                            style = TextStyle(
+                                color = ColorProvider(Color.White),
+                                fontSize = fixedSp(nameDp),
+                                fontWeight = FontWeight.Bold
+                            ),
                             maxLines = 1
                         )
+                        val detail = headline.room.ifEmpty { headline.teacher }
+                        if (detail.isNotEmpty()) {
+                            Spacer(GlanceModifier.height(2.dp))
+                            Text(
+                                text = detail,
+                                style = TextStyle(color = ColorProvider(Color(0xC8FFFFFF)), fontSize = fixedSp(if (tight) 10.5f else 12f)),
+                                maxLines = 1
+                            )
+                        }
+                        if (next != null && !tight) {
+                            Spacer(GlanceModifier.height(if (compact) 3.dp else 5.dp))
+                            Text(
+                                text = "↳ ${next.periodLabel()}  ${next.name}",
+                                style = TextStyle(color = ColorProvider(Color(0xE0FFFFFF)), fontSize = fixedSp(12f)),
+                                maxLines = 1
+                            )
+                        }
                     }
-                    if (next != null && !tight) {
-                        Spacer(GlanceModifier.height(if (compact) 4.dp else 8.dp))
+                    else -> {
                         Text(
-                            text = "↳ ${next.periodLabel()}  ${next.name}",
-                            style = TextStyle(color = ColorProvider(Color(0xCCFFFFFF)), fontSize = fixedSp(10.5f)),
-                            maxLines = 1
+                            text = "今天的课结束了",
+                            style = TextStyle(
+                                color = ColorProvider(Color(0xCCFFFFFF)),
+                                fontSize = fixedSp(if (tight) 14f else 16f),
+                                fontWeight = FontWeight.Medium
+                            )
                         )
                     }
-                }
-                else -> {
-                    Text(
-                        text = "今天的课结束了",
-                        style = TextStyle(
-                            color = ColorProvider(Color(0xCCFFFFFF)),
-                            fontSize = fixedSp(if (tight) 13.5f else 15f),
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
                 }
             }
 
-            Spacer(GlanceModifier.defaultWeight())
-
             if (extraCount > 0) {
+                Spacer(GlanceModifier.height(3.dp))
                 Text(
                     text = "还有 $extraCount 堂课",
-                    style = TextStyle(color = ColorProvider(Color(0x99FFFFFF)), fontSize = fixedSp(9.5f)),
+                    style = TextStyle(color = ColorProvider(Color(0xBAFFFFFF)), fontSize = fixedSp(12f)),
                     maxLines = 1
                 )
             }

@@ -32,6 +32,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="xiquer" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="pinduoduo" />
+        </intent>
     </queries>
 
     <application
@@ -110,6 +114,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/shower_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PddParcelGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="拼多多取件">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pdd_parcel_widget_info" />
         </receiver>
     </application>
 

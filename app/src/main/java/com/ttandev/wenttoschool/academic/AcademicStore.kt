@@ -112,6 +112,27 @@ class AcademicStore(private val appContext: Context) {
 
     fun savedPassword(): String = secure.getSecret("jwxt_pass").orEmpty()
 
+    // 教务记住密码（独立于当前登录态，退出登录后仍可在登录页自动回填）
+    fun isRememberPassword(): Boolean = prefs.getBoolean("jwxt_remember_password", true)
+
+    fun rememberedUsername(): String =
+        if (isRememberPassword()) secure.getSecret("jwxt_remembered_user").orEmpty() else ""
+
+    fun rememberedPassword(): String =
+        if (isRememberPassword()) secure.getSecret("jwxt_remembered_pass").orEmpty() else ""
+
+    fun saveRememberedCredential(username: String, password: String) {
+        prefs.edit().putBoolean("jwxt_remember_password", true).apply()
+        secure.putSecret("jwxt_remembered_user", username.trim())
+        secure.putSecret("jwxt_remembered_pass", password)
+    }
+
+    fun clearRememberedCredential() {
+        prefs.edit().putBoolean("jwxt_remember_password", false).apply()
+        secure.putSecret("jwxt_remembered_user", null)
+        secure.putSecret("jwxt_remembered_pass", null)
+    }
+
     fun setAppearance(appearance: AppAppearance) {
         prefs.edit().putInt("appearance", appearance.value).apply()
         _state.value = _state.value.copy(appearance = appearance)
@@ -265,7 +286,7 @@ class AcademicStore(private val appContext: Context) {
         val oldSlots = _state.value.timetable?.slots
         val lines = mutableListOf<String>()
 
-        // 1. 课表 + 变化对比（对齐 iOS）
+        // 1. 课表及变动对比
         val r1 = refreshTimetable()
         if (r1.isSuccess) {
             val newSlots = _state.value.timetable?.slots.orEmpty()
@@ -344,7 +365,7 @@ class AcademicStore(private val appContext: Context) {
     }
 
     /**
-     * 与 iOS defaultFirstMonday 完全对齐：
+     * 默认开学第一周周一：
      * - 第一学期（xq != "1"）：当年 9 月 1 日及之后的第一个周一
      * - 第二学期（xq == "1"）：次年 2 月 20 日及之后的第一个周一
      */

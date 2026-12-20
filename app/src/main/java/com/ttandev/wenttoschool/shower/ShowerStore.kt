@@ -684,7 +684,7 @@ class ShowerStore(private val context: Context) {
     }
 
     /**
-     * 前台主动挤号检测（对照 iOS KickWatch：每 25 秒问一次 /account/wallet）：
+     * 前台主动挤号检测（每 25 秒探测一次 /account/wallet）：
      * - 成功：顺手刷新实时余额；
      * - 401/403 或明确失效关键词：自动登出并触发「趣智校园登录已失效」弹窗；
      * - 网络超时/断网异常：绝不误踢下线。

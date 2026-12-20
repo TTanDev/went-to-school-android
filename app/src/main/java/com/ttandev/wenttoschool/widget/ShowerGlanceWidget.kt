@@ -69,7 +69,7 @@ class SwitchShowerWidgetTabAction : ActionCallback {
 }
 
 /**
- * 洗刷刷桌面小组件（对齐 iOS）：
+ * 洗刷刷桌面小组件：
  * - 小号（2×2）：展示设备名、上次消费/余额与「开阀」快捷入口（进使用设备页自动刷新并开水）；
  * - 中号（宽尺寸 ≥ 220dp）：左侧三页切换栏（设备 / 我的余额 / 近期账单），基于 Glance State 瞬时切换。
  */

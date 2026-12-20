@@ -723,7 +723,7 @@ fun ExamsScreen(
             }
         }
 
-        // 自定义 iOS 26 液态玻璃学期切换浮窗（与外观主题菜单同款样式）
+        // 液态玻璃学期切换浮窗
         if (schedule != null && schedule.availableTerms.size > 1) {
             if (termMenuExpanded) {
                 Box(

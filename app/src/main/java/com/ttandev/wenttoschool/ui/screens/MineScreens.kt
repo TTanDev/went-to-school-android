@@ -76,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +89,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -116,8 +118,10 @@ import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.IosSwitch
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import com.ttandev.wenttoschool.core.StudentGreeting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
@@ -150,6 +154,17 @@ fun MineScreen(
         SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(ms))
     }
 
+    var greetingTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            greetingTick++
+        }
+    }
+    val greeting = remember(academicState.timetable?.studentName, greetingTick) {
+        StudentGreeting.make(academicState.timetable?.studentName)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -160,13 +175,16 @@ fun MineScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text(
-            text = "我的",
+            text = greeting.text,
             color = colors.primaryText,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
         )
 
-        // 顶层：账号管理（1:1 复刻 iOS）
+        // 账号管理入口
         InsetGroupedSection {
             InsetGroupedRow(
                 title = "账号管理",
@@ -179,7 +197,7 @@ fun MineScreen(
             )
         }
 
-        // 课表与教务（1:1 复刻 iOS，带实时刷新进度与结果反馈弹窗）
+        // 课表与教务（带实时刷新进度与结果反馈弹窗）
         InsetGroupedSection(title = "课表与教务") {
             InsetGroupedRow(
                 title = if (academicState.isRefreshingAll) "正在同步教务数据…" else "刷新教务数据",
@@ -205,7 +223,7 @@ fun MineScreen(
             )
         }
 
-        // 更多（1:1 复刻 iOS）
+        // 更多设置
         InsetGroupedSection(title = "更多") {
             InsetGroupedRow(
                 title = "详细设置",
@@ -220,7 +238,7 @@ fun MineScreen(
                 onClick = onOpenHelpFeedback
             )
             InsetGroupedRow(
-                title = "版本",
+                title = "关于上了个学",
                 icon = Icons.Rounded.Info,
                 iconTint = colors.accentBlue,
                 showDivider = false,
@@ -959,7 +977,10 @@ fun ContactUsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun VersionScreen(onBack: () -> Unit) {
+fun VersionScreen(
+    onOpenPrivacy: () -> Unit,
+    onBack: () -> Unit
+) {
     val colors = LocalWtsColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -994,7 +1015,7 @@ fun VersionScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "版本", onBack = onBack)
+        IosGlassTopBar(title = "关于上了个学", onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1003,7 +1024,7 @@ fun VersionScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 顶部大图标卡片（1:1 复刻 iOS）
+            // 顶部应用图标卡片
             Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
@@ -1029,8 +1050,13 @@ fun VersionScreen(onBack: () -> Unit) {
                 InsetGroupedRow(
                     title = "当前版本",
                     value = "v${BuildConfig.VERSION_NAME}",
-                    showChevron = false,
-                    showDivider = false
+                    showChevron = false
+                )
+                InsetGroupedRow(
+                    title = "隐私说明",
+                    showChevron = true,
+                    showDivider = false,
+                    onClick = onOpenPrivacy
                 )
             }
 
@@ -1163,6 +1189,57 @@ fun VersionScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(100.dp))
         }
+    }
+}
+
+@Composable
+fun PrivacyNoticeScreen(onBack: () -> Unit) {
+    val colors = LocalWtsColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.groupedBackground)
+    ) {
+        IosGlassTopBar(title = "隐私说明", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            PrivacyNoticeBlock(
+                title = "账号与凭证存储",
+                body = "教务系统、趣智校园与缴费一卡通的账号密码及登录凭证仅加密保存在本机安全存储（Android Keystore）中，用于课表、成绩、考试、校园用水与宿舍电费查询，不会上传至任何第三方服务器。退出登录或关闭「记住密码」时将立即清除对应凭证。"
+            )
+            PrivacyNoticeBlock(
+                title = "数据直连与免登录查询",
+                body = "教务数据、趣智校园及登录模式下的宿舍电费均由本机直连对应服务；选择「宿舍电费 · 免登录」时，仅向同学维护的公开查询接口提交你填写的宿舍号以获取剩余电量，不包含个人学号或身份信息。"
+            )
+            PrivacyNoticeBlock(
+                title = "设备权限与本地日志",
+                body = "蓝牙与相机权限仅用于搜索、扫码绑定与控制校园热水器；应用运行日志仅保存在本机，仅在你主动点击导出时由你自行分享。"
+            )
+            PrivacyNoticeBlock(
+                title = "桌面小组件与版本检查",
+                body = "桌面小组件仅读取本机同步的课表、电量与设备状态快照，不保存任何账号密码；检查更新仅请求公开的 GitHub Releases 信息。"
+            )
+            Spacer(Modifier.height(60.dp))
+        }
+    }
+}
+
+@Composable
+private fun PrivacyNoticeBlock(title: String, body: String) {
+    val colors = LocalWtsColors.current
+    InsetGroupedSection(title = title) {
+        Text(
+            text = body,
+            color = colors.secondaryText,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        )
     }
 }
 

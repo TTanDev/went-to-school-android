@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 /**
- * 可内嵌在生活页「洗刷刷」卡片展开菜单里的消费趋势内容（对齐 iOS SpendingTrendCard）。
+ * 内嵌在生活页「洗刷刷」卡片展开区里的消费趋势面板。
  */
 @Composable
 fun SpendingTrendInlineContent(bills: List<BillDTO>) {
@@ -215,7 +215,7 @@ fun SpendingTrendScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // 四项核心指标（对齐 iOS SpendingTrendCard）
+                    // 四项核心指标
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TrendMetric("总消费", "¥%.2f".format(summary.total), Modifier.weight(1f))
                         TrendMetric("消费次数", "${summary.count} 次", Modifier.weight(1f))

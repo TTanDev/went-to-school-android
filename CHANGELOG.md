@@ -1,12 +1,47 @@
 # Changelog (Developer)
 
+## v1.6.0 (versionCode 13) - 2026-12-20
+- **96-Particle Login Orbital Animation**: Ported deterministic 96-particle physics & repulsion engine (based on `ngocdevv/icloud-sign-in-animation`, MIT) driven by `withFrameNanos` + Compose `Canvas` in `LoginAndLogScreens.kt`, with 3.2s minimum duration, keyboard pre-dismiss (`140ms`), inward success shrink, and dedicated themes (`CampusOrbitalTheme.ACADEMIC`, `QUZHI`, `ECARD`) across JWXT, Quzhi, and Ecard login query screens.
+- **JWXT Remember Password**: Added `jwxt_remember_password` + `jwxt_remembered_user` / `jwxt_remembered_pass` in `AcademicStore.kt` (surviving `logout()`) and checkbox UI in `JwxtLoginScreen`.
+- **Personalized Greeting Title**: Added `StudentGreeting.kt` (compound surnames, ethnic names, 5 exact time bands) rendered directly in `MineScreen` top title (`19.sp`).
+- **Pinduoduo Parcel 2×2 Glance Widget**: Added `PddParcelGlanceWidget` + `PddParcelGlanceWidgetReceiver` with dual left/right `actionStartActivity(Intent.ACTION_VIEW)` direct scheme jumps to Pinduoduo ID code & parcel list, plus `<queries>` entry for `pinduoduo`.
+- **CourseGlanceWidget Alignment**: Removed period time range after `1-2 节`, pinned bottom `还有 X 堂课` footer via middle `Column.defaultWeight()`, and applied `fitTextSizeDp` single-line auto-sizing for long course titles.
+- **About & Privacy Consolidation**: Renamed「版本」→「关于上了个学」, added `AppRoute.PRIVACY_NOTICE` (`PrivacyNoticeScreen`) with push/pop slide transition, and removed inline Keystore disclaimers from login screens.
+- **Codebase Hygiene**: Standardized comments across 16 Kotlin files.
+
 ## v1.5.0 (versionCode 12) - 2026-12-14
 - **Quzhi API Compatibility**: Updated `ShowerSessionState.authFields` and `ShowerApiClient` login/deduct parameters to `phoneSystem=ios` & `version=6.5.34` (retaining `WeChat` for H5 manual deduct), resolving server rejection (`系统版本错误,请更新到最新版本`).
 - **Electricity Public Gateway**: Switched `PublicElectricityClient.PORT_LIST_URL` from OSS `port.json` to gateway `https://cxwg.ttan.xin/port` with 15s in-memory cache (`LIST_CACHE_TTL_MS = 15_000L`, bypassed on node fallback).
 - **Widget Deep Links & Life Scroll Anchor**:
   - Unified `MainActivity` `widget_action` routing (`open_timetable`, `open_life`, `open_life_electricity`, `open_shower_devices`, `open_shower_bills`, `quick_start_shower`) across `CourseGlanceWidget`, `ElectricityGlanceWidget`, and `ShowerGlanceWidget`.
-  - Added one-shot `consumedElectricityScrollTrigger` tracking in `MainApp` + `onGloballyPositioned` smooth `animateScrollTo` in `LifeScreen` so tapping the electricity widget scrolls once without re-triggering on tab switches.
+  - Added one-shot `consumedElectricityScrollTrigger` tracking in `MainApp` + `onGloballyPositioned` smooth `animateScrollTo` in `LifeScreen`.
 - **Glance Widget Responsive Sizing**:
-  - Enabled `SizeMode.Exact` across all three Glance widgets (`ElectricityGlanceWidget`, `ShowerGlanceWidget`, `CourseGlanceWidget`) with `LocalSize.current` width/height adaptive typography, padding, and dynamic bill/course row counts.
-  - Added `WidgetSizing.kt` (`fixedSp` via `Resources.getSystem().displayMetrics` + `TypedValue.applyDimension` inverse binary search for Android 14+ non-linear `FontScaleConverter`, plus `fitTextSizeDp`).
+  - Enabled `SizeMode.Exact` across all Glance widgets (`ElectricityGlanceWidget`, `ShowerGlanceWidget`, `CourseGlanceWidget`) with `LocalSize.current` adaptive typography, padding, and row counts.
+  - Added `WidgetSizing.kt` (`fixedSp` inverse binary search for Android 14+ non-linear `FontScaleConverter`, plus `fitTextSizeDp`).
   - Replaced emoji bolt in `ElectricityGlanceWidget` with vector drawable `ic_widget_bolt.xml`.
+
+## v1.4.1 (versionCode 11) - 2026-12-13
+- **Widgets**: Added 2×2 `ElectricityGlanceWidget` (6-hour refresh schedule at 00/06/12/18 with race deduplication) and `ShowerGlanceWidget` (small valve-start card + medium 3-tab device/balance/bills switcher).
+- **7-Day Electricity Trend & Inline Spending Trend**: Persisted per-room electricity readings keyed by dorm room with collapsible 7-day chart; moved Quzhi spending trend into a collapsible section in `LifeScreen` and filtered outliers from per-session averages.
+- **Logs, Notifications & Remember Password**: Added log category filters (All / Warn / Error) and aligned log verbosity; added「用水状态通知」toggle with `POST_NOTIFICATIONS` permission handling; added Quzhi password-login remember-password option; added unified root `WtsToast` overlay.
+
+## v1.4.0 (versionCode 10) - 2026-12-12
+- **Public Electricity Query**: Added login-free public electricity query mode in `EcardStore` / `EcardScreens` with delta comparison against previous reading.
+- **Unified Silent Refresh**: Consolidated foreground silent refresh settings for timetable, Quzhi balance, and dorm electricity; version page auto-refreshes latest release info on enter.
+- **BLE Stability**: Fixed BLE valve-close cleanup, order recovery, and peripheral scan discovery.
+
+## v1.3.2 (versionCode 9) - 2026-12-10
+- **Dorm Electricity Silent Refresh & OSS ZIP Updater**: Connected dorm electricity query to foreground silent refresh; switched domestic OSS update mirror to download `app-release.zip` and extract APK locally before installing.
+
+## v1.3.1 (versionCode 8) - 2026-12-09
+- **OSS Update Channel**: Added domestic high-speed update channel and cancelable download with cache cleanup; displayed actual dorm room number on electricity card; added Gitee mirror links in `README.md`.
+
+## v1.3.0 (versionCode 7) - 2026-12-08
+- **Dormitory Electricity Query**: Added `EcardClient` / `EcardStore` / `EcardScreens` for read-only dorm electricity balance lookup and in-app password reset WebView.
+- **Academic & Quzhi Enhancements**: Added grades filter/sort/detail sheet, Quzhi kick-watch detection, and clickable `xiquer://` password reset hint in JWXT login.
+
+## v1.2.0 (versionCode 6) - 2026-12-08
+- **Update Check & Build Stability**: Added foreground silent update check (`GitHubUpdater`) and JWXT login hint; disabled R8 minification (`isMinifyEnabled = false`) and trimmed unused icon/camera dependencies into `app/libs/material-icons-subset.jar` for stable release builds.
+
+## v1.1.3 (versionCode 5) - 2026-12-07
+- **Initial Android Release**: Launched「上了个学」Android native Compose app with JWXT timetable, grades & exam schedule, Course Glance widget, Quzhi BLE/4G shower control with foreground notification, spending analytics, and local log viewer.

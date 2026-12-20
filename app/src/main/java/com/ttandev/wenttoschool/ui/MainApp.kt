@@ -87,6 +87,7 @@ import com.ttandev.wenttoschool.ui.screens.JwxtLoginScreen
 import com.ttandev.wenttoschool.ui.screens.LifeScreen
 import com.ttandev.wenttoschool.ui.screens.LogScreen
 import com.ttandev.wenttoschool.ui.screens.MineScreen
+import com.ttandev.wenttoschool.ui.screens.PrivacyNoticeScreen
 import com.ttandev.wenttoschool.ui.screens.QuzhiLoginScreen
 import com.ttandev.wenttoschool.ui.screens.ShowerBillsScreen
 import com.ttandev.wenttoschool.ui.screens.ShowerDevicesScreen
@@ -116,7 +117,8 @@ enum class AppRoute {
     HELP_FEEDBACK,
     CONTACT_US,
     LOGS,
-    VERSION
+    VERSION,
+    PRIVACY_NOTICE
 }
 
 private data class TabItem(val title: String, val icon: ImageVector)
@@ -310,7 +312,7 @@ fun MainApp(
                 .fillMaxSize()
                 .background(colors.groupedBackground)
         ) {
-            // 整个内容层作为液态玻璃采样源，并支持 iOS 原生推入/弹出平滑过渡动画
+            // 主内容层同时作为液态玻璃采样源，承载推入/弹出转场
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -321,7 +323,7 @@ fun MainApp(
                     transitionSpec = {
                         when {
                             targetState.depth > initialState.depth -> {
-                                // iOS Push：新页面从右侧滑入，旧页面轻微左移视差淡出
+                                // Push：新页面从右侧滑入，旧页面轻微左移视差淡出
                                 (slideInHorizontally(
                                     animationSpec = tween(320, easing = FastOutSlowInEasing),
                                     initialOffsetX = { it }
@@ -333,7 +335,7 @@ fun MainApp(
                                 )
                             }
                             targetState.depth < initialState.depth -> {
-                                // iOS Pop：旧页面从左侧视差回弹，当前页面向右滑出
+                                // Pop：旧页面从左侧视差回弹，当前页面向右滑出
                                 (slideInHorizontally(
                                     animationSpec = tween(300, easing = FastOutSlowInEasing),
                                     initialOffsetX = { -it / 4 }
@@ -415,7 +417,11 @@ fun MainApp(
                         )
                         AppRoute.CONTACT_US -> ContactUsScreen(onBack = { pop() })
                         AppRoute.LOGS -> LogScreen(onBack = { pop() })
-                        AppRoute.VERSION -> VersionScreen(onBack = { pop() })
+                        AppRoute.VERSION -> VersionScreen(
+                            onOpenPrivacy = { push(AppRoute.PRIVACY_NOTICE) },
+                            onBack = { pop() }
+                        )
+                        AppRoute.PRIVACY_NOTICE -> PrivacyNoticeScreen(onBack = { pop() })
                         null -> {
                             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                                 when (snap.tab) {
@@ -473,7 +479,7 @@ fun MainApp(
                 }
             }
 
-            // 悬浮液态玻璃胶囊底栏（1:1 复刻 iOS 26 样式）
+            // 悬浮液态玻璃胶囊底栏
             if (!hideBottomBar) {
                 LiquidGlassBox(
                     backdrop = backdrop,

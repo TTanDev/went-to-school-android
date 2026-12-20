@@ -4,6 +4,13 @@ import android.annotation.SuppressLint
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -74,20 +85,34 @@ fun EcardLoginScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalWtsColors.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf(ecardState.username.ifEmpty { defaultUsername }) }
     var password by remember { mutableStateOf(ecardStore.savedPassword()) }
     var roomNo by remember { mutableStateOf(ecardState.roomNo) }
     var loading by remember { mutableStateOf(false) }
+    var loginSucceeded by remember { mutableStateOf(false) }
+    var stageIndex by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var endpointMessage by remember { mutableStateOf<String?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    val stageMessages = remember {
+        listOf(
+            "正在连接缴费一卡通…",
+            "正在验证学号与登录态…",
+            "正在同步宿舍电费信息…"
+        )
+    }
+
     // 分页只是本页的视图状态：切到「免登录」= 选择免登录方式；切回「登录查询」不改方式
     var tab by remember { mutableStateOf(initialMode ?: ecardState.queryMode) }
     val publicMode = tab == EcardQueryMode.PUBLIC
     val coolingDown = ecardState.quotaCooldownUntilMs > nowMs
+
+    BackHandler(enabled = loading) {}
 
     LaunchedEffect(publicMode) {
         while (publicMode) {
@@ -96,19 +121,39 @@ fun EcardLoginScreen(
         }
     }
 
-    Column(
+    AnimatedContent(
+        targetState = loading,
+        transitionSpec = {
+            (fadeIn(tween(260)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))) togetherWith fadeOut(tween(200))
+        },
+        label = "ecardLoginState",
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
-    ) {
-        IosGlassTopBar(title = "缴费一卡通", onBack = { if (!loading && !ecardState.isLoading) onBack() })
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+    ) { isLoading ->
+        if (isLoading) {
+            JwxtLoginOrbitalContent(
+                statusText = if (loginSucceeded) "登录成功" else stageMessages[stageIndex.coerceIn(0, stageMessages.lastIndex)],
+                subtitleText = if (loginSucceeded) "即将返回宿舍电费" else "正在为你直连学校缴费一卡通",
+                succeeded = loginSucceeded,
+                theme = CampusOrbitalTheme.ECARD,
+                centerIcon = Icons.Rounded.Badge,
+                centerTint = Color(0xFFF59E0B)
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.groupedBackground)
+            ) {
+                IosGlassTopBar(title = "缴费一卡通", onBack = { if (!loading && !ecardState.isLoading) onBack() })
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
             QueryModeTabs(
                 selected = tab,
                 onSelect = { mode ->
@@ -165,11 +210,6 @@ fun EcardLoginScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = "账号密码加密保存在本机安全存储中，仅用于直连学校缴费一卡通查询宿舍电量。",
-                    color = colors.secondaryText,
-                    fontSize = 12.sp
-                )
                 error?.let { Text(it, color = colors.accentRed, fontSize = 13.sp) }
                 Spacer(Modifier.height(4.dp))
                 // 学号 / 密码 / 宿舍号任意一项被改过，就说明用户想重新登录
@@ -187,15 +227,38 @@ fun EcardLoginScreen(
                 } else {
                     Button(
                         onClick = {
-                            loading = true
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
                             error = null
                             scope.launch {
+                                delay(140L)
+                                loading = true
+                                loginSucceeded = false
+                                stageIndex = 0
+                                val startedAt = System.currentTimeMillis()
+                                val stageJob = launch {
+                                    delay(1000L)
+                                    stageIndex = 1
+                                    delay(1100L)
+                                    stageIndex = 2
+                                }
                                 val res = ecardStore.login(username, password, roomNo)
-                                loading = false
-                                res.onSuccess {
+                                if (res.isSuccess) {
                                     password = ecardStore.savedPassword()
+                                    val elapsed = System.currentTimeMillis() - startedAt
+                                    if (elapsed < 3200L) {
+                                        delay(3200L - elapsed)
+                                    }
+                                    stageJob.cancel()
+                                    loginSucceeded = true
+                                    delay(560L)
                                     onSuccess()
-                                }.onFailure { error = it.message ?: "登录失败" }
+                                } else {
+                                    stageJob.cancel()
+                                    loading = false
+                                    loginSucceeded = false
+                                    error = res.exceptionOrNull()?.message ?: "登录失败"
+                                }
                             }
                         },
                         enabled = !loading && username.isNotBlank() && password.isNotBlank(),
@@ -203,17 +266,12 @@ fun EcardLoginScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentOrange, contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
-                        if (loading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
-                        } else {
-                            Text("登录缴费一卡通系统", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        Text("登录缴费一卡通系统", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             } else {
                 InsetGroupedSection(
-                    title = "免登录公共查询",
-                    footer = "由同学自建的公开查询端点提供，无需登录一卡通账号。查询端点由 App 自动获取与切换，不展示地址。"
+                    title = "免登录公共查询"
                 ) {
                     InsetGroupedRow(
                         title = "获取接口",
@@ -280,6 +338,8 @@ fun EcardLoginScreen(
                 ResultSection(ecardState)
             }
             Spacer(Modifier.height(100.dp))
+                }
+            }
         }
     }
 

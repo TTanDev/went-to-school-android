@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 基于 Android Keystore (AES-GCM) 的轻量安全存储，无弃用库依赖。
+ * 基于 Android Keystore (AES-GCM) 的轻量安全存储；自己写几十行，省得被已弃用的 EncryptedSharedPreferences 牵着鼻子走。
  */
 class SecurePrefs(context: Context, name: String = "wts_secure_prefs") {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)

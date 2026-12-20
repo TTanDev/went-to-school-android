@@ -155,7 +155,7 @@ fun WentToSchoolTheme(
 }
 
 /**
- * iOS 26 液态玻璃容器：实时背景采样 + 高光描边 + 柔光投影。
+ * 液态玻璃容器：实时背景采样 + 高光描边 + 柔光投影。
  */
 @Composable
 fun LiquidGlassBox(
@@ -205,7 +205,7 @@ fun LiquidGlassBox(
 }
 
 /**
- * 悬浮玻璃胶囊/圆形按钮（用于 iOS 26 返回按钮与右上角周次切换胶囊）。
+ * 悬浮玻璃胶囊/圆形按钮（用于返回按钮与顶部胶囊操作）。
  */
 @Composable
 fun LiquidGlassPill(
@@ -235,7 +235,7 @@ fun LiquidGlassPill(
 }
 
 /**
- * iOS 26 风格二级页导航栏：左上角悬浮圆形玻璃返回按钮 + 居中粗体标题 + 可选右侧操作。
+ * 二级页导航栏：左上角悬浮圆形玻璃返回按钮 + 居中粗体标题 + 可选右侧操作。
  */
 @Composable
 fun IosGlassTopBar(
@@ -285,7 +285,7 @@ fun IosGlassTopBar(
 }
 
 /**
- * iOS 原生绿色切换开关（51×31dp，丝滑弹性过渡）。
+ * 绿色切换开关（51×31dp，弹性过渡）。
  */
 @Composable
 fun IosSwitch(

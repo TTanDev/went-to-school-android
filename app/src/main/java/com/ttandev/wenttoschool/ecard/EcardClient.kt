@@ -49,7 +49,7 @@ class EcardException(message: String, val isSessionExpired: Boolean = false, val
     Exception(message)
 
 /**
- * 广西制造工程职业技术学院 · 缴费一卡通电费查询纯代码客户端（仅包含只读查询接口，不涉及支付/下单）。
+ * 缴费一卡通电费只读查询客户端（不涉及支付或下单）。
  */
 class EcardClient(initialCookies: Map<String, Map<String, String>> = emptyMap()) {
     companion object {

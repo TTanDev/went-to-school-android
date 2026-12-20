@@ -68,9 +68,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * 与 iOS TimetableView.swift 完全一致的课程配色算法：
+ * 课程配色算法：
  * - 按全学期去重并排序后的课名分配序号
- * - 12 色相步进 × 互质步长 5 + 奇偶明暗双档，保证不同课程既不撞色，相邻色相也明暗错开
+ * - 12 色相步进 × 互质步长 5 + 奇偶明暗双档，避免撞色并让相邻色相明暗错开
  */
 private class IosCoursePalette(slots: List<ClassSlot>) {
     private val indexByName: Map<String, Int> = slots
@@ -299,7 +299,7 @@ fun TimetableScreen(
                                     val topOffset = rowHeight * (course.startPeriod - 1)
                                     val cardHeight = rowHeight * course.length - 3.dp
                                     val bgColor = palette.colorFor(course.name, colors.isDark)
-                                    // 对齐 iOS CourseBlock：紧凑行高 + 按字数缩放，完整展示长课名与完整教室号
+                                    // 紧凑行高 + 按字数缩放，尽量完整展示长课名与教室号
                                     val nameFontSize = when {
                                         course.length == 1 -> if (course.name.length > 8) 8.sp else 9.sp
                                         course.name.length > 14 -> 8.5.sp
@@ -365,7 +365,7 @@ fun TimetableScreen(
         }
         }
 
-        // 自定义 iOS 26 液态玻璃 5 列周次网格浮窗（1:1 复刻 IMG_3710）
+        // 5 列液态玻璃周次网格浮窗
         if (timetable != null) {
             if (weekMenuExpanded) {
                 Box(

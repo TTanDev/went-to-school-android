@@ -9,9 +9,9 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /**
- * 1:1 移植 iOS ChargeEstimator + SpendingAnalytics：
+ * 消费速率估算与统计分析：
  * - 30 天样本窗口，剔除 0.03 最低起扣单
- * - 合法时长 15s..3600s（过滤空转与室友代上传的批量补录）
+ * - 合法时长 15s..3600s（过滤空转与批量补录）
  * - 中位数 0.45x..2.4x 抗污染区间过滤
  * - 近 7 天样本权重 ×3 加权平均，反推每分钟预估扣费
  */

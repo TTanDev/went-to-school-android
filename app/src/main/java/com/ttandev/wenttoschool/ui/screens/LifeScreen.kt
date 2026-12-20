@@ -210,7 +210,7 @@ fun LifeScreen(
             }
         }
 
-        // 校园洗浴卡片（1:1 复刻 iOS：仅显示趣智校园余额，彻底无一卡通余额）
+        // 校园洗浴卡片（仅展示趣智校园余额）
         InsetGroupedSection(title = "校园洗浴") {
             Column(
                 modifier = Modifier
@@ -487,7 +487,7 @@ fun LifeScreen(
         }
         }
 
-        // 学业服务卡片（1:1 复刻 iOS）
+        // 学业服务卡片
         InsetGroupedSection(title = "学业服务") {
             InsetGroupedRow(
                 title = "学业成绩",
