@@ -98,6 +98,7 @@ class CourseWidgetRefreshReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 runCatching { CourseGlanceWidget().updateAll(appCtx) }
+                runCatching { CourseMediumGlanceWidget().updateAll(appCtx) }
                 CourseWidgetScheduler.scheduleNext(appCtx)
             } finally {
                 pending.finish()

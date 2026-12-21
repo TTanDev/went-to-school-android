@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import java.io.File
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -819,7 +820,11 @@ fun QuzhiLoginScreen(
                             )
                         }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             OutlinedTextField(
                                 value = smsCode,
                                 onValueChange = { smsCode = it },
@@ -828,7 +833,7 @@ fun QuzhiLoginScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedButton(
+                            Button(
                                 onClick = {
                                     error = null
                                     scope.launch {
@@ -838,8 +843,18 @@ fun QuzhiLoginScreen(
                                     }
                                 },
                                 enabled = phone.length == 11,
-                                modifier = Modifier.height(56.dp)
-                            ) { Text("获取验证码") }
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accentBlue,
+                                    contentColor = Color.White,
+                                    disabledContainerColor = colors.secondaryText.copy(alpha = 0.16f),
+                                    disabledContentColor = colors.secondaryText
+                                ),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .height(56.dp)
+                            ) { Text("获取验证码", fontSize = 13.sp, maxLines = 1) }
                         }
                     }
 

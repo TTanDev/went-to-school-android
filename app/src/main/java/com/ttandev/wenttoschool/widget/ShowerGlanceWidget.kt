@@ -1,6 +1,7 @@
 package com.ttandev.wenttoschool.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
@@ -64,7 +66,7 @@ class SwitchShowerWidgetTabAction : ActionCallback {
                 this[TAB_PREF_KEY] = target
             }
         }
-        ShowerGlanceWidget().update(context, glanceId)
+        ShowerMediumGlanceWidget().update(context, glanceId)
     }
 }
 
@@ -73,7 +75,7 @@ class SwitchShowerWidgetTabAction : ActionCallback {
  * - 小号（2×2）：展示设备名、上次消费/余额与「开阀」快捷入口（进使用设备页自动刷新并开水）；
  * - 中号（宽尺寸 ≥ 220dp）：左侧三页切换栏（设备 / 我的余额 / 近期账单），基于 Glance State 瞬时切换。
  */
-class ShowerGlanceWidget : GlanceAppWidget() {
+open class ShowerGlanceWidget(private val forceWide: Boolean = false) : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
     override val sizeMode: SizeMode = SizeMode.Exact
 
@@ -103,6 +105,10 @@ class ShowerGlanceWidget : GlanceAppWidget() {
             }
         } else ""
 
+        val widgetKind = if (forceWide) WtsWidgetKind.SHOWER_MEDIUM else WtsWidgetKind.SHOWER_SMALL
+        val bgBitmap = WidgetStyleStore.loadBackgroundBitmap(context, widgetKind)
+        val customTextColor = WidgetStyleStore.textColor(context, widgetKind)
+
         provideContent {
             val state = currentState<Preferences>()
             val selectedTab = (state[TAB_PREF_KEY] ?: 0).coerceIn(0, 2)
@@ -114,7 +120,10 @@ class ShowerGlanceWidget : GlanceAppWidget() {
                 lastConsume = lastConsume,
                 recentBills = recentBills.take(3),
                 selectedTab = selectedTab,
-                syncAgo = syncAgo
+                syncAgo = syncAgo,
+                isWide = forceWide,
+                bgBitmap = bgBitmap,
+                customTextColor = customTextColor
             )
         }
     }
@@ -134,15 +143,18 @@ private fun ShowerWidgetContent(
     lastConsume: Double?,
     recentBills: List<BillDTO>,
     selectedTab: Int,
-    syncAgo: String
+    syncAgo: String,
+    isWide: Boolean,
+    bgBitmap: Bitmap?,
+    customTextColor: Color?
 ) {
     val bgColor = Color(0xFFF3F7FF)
     val cardColor = Color(0x121F6AF2)
     val railInactive = Color(0x14000000)
     val accent = Color(0xFF1F6AF2)
     val green = Color(0xFF22C55E)
-    val primary = Color(0xFF1C1C1E)
-    val secondary = Color(0xFF6E6E73)
+    val primary = customTextColor ?: Color(0xFF1C1C1E)
+    val secondary = customTextColor?.copy(alpha = 0.78f) ?: Color(0xFF6E6E73)
 
     val openLifeAction = actionStartActivity<MainActivity>(
         actionParametersOf(WIDGET_ACTION_EXTRA_KEY to "open_life")
@@ -160,7 +172,6 @@ private fun ShowerWidgetContent(
     val size = LocalSize.current
     val w = size.width.value
     val h = size.height.value
-    val isWide = w >= 220f
     val compactH = h < 140f
     val tightH = h < 120f
     val outerPad = if (tightH) 8.dp else if (compactH) 10.dp else 12.dp
@@ -169,10 +180,18 @@ private fun ShowerWidgetContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(22.dp)
-            .background(ColorProvider(bgColor))
-            .padding(outerPad)
+            .let { mod -> if (bgBitmap == null) mod.background(ColorProvider(bgColor)) else mod }
     ) {
-        if (!isLoggedIn) {
+        if (bgBitmap != null) {
+            Image(
+                provider = ImageProvider(bgBitmap),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxSize()
+            )
+        }
+        Box(modifier = GlanceModifier.fillMaxSize().padding(outerPad)) {
+            if (!isLoggedIn) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -348,6 +367,7 @@ private fun ShowerWidgetContent(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -655,6 +675,12 @@ private fun WideBillsPage(
     }
 }
 
+class ShowerMediumGlanceWidget : ShowerGlanceWidget(forceWide = true)
+
 class ShowerGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ShowerGlanceWidget()
+    override val glanceAppWidget: GlanceAppWidget = ShowerGlanceWidget(forceWide = false)
+}
+
+class ShowerMediumGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = ShowerMediumGlanceWidget()
 }

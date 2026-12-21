@@ -1,5 +1,12 @@
 # Changelog (Developer)
 
+## v1.6.1 (versionCode 14) - 2026-12-21
+- **6 Fixed-Size Glance Widgets**: Locked all 6 Home Screen widgets with `resizeMode="none"` in `res/xml/*_widget_info.xml` & `AndroidManifest.xml`; resized `CourseGlanceWidget` (`今日课表(小)`) to 2×2, added `CourseMediumGlanceWidget` (`今日课表(中)`, 4×2 equal-height full-day cards with 23:00 tomorrow switch and `第 x/y 周` footer), and split `ShowerMediumGlanceWidget` (`洗刷刷 · 多功能`, 4×2) from `ShowerGlanceWidget` (`洗刷刷 · 设备`, 2×2).
+- **Widget Customization & Style Store**: Added `WidgetStyleStore.kt` storing per-widget compressed JPEG backgrounds (`filesDir/widget_bg/`) and text color overrides (`wts_widget_styles`), wired across `CourseGlanceWidget.kt`, `ElectricityGlanceWidget.kt`, `ShowerGlanceWidget.kt`, and `PddParcelGlanceWidget.kt`.
+- **Widget Settings, ROM Guide & In-Sheet Cropper**: Added `WidgetSettingsScreen.kt` (`AppRoute.WIDGET_SETTINGS`, entry under「我的 → 详细设置 → 外观与个性化 → 小组件」) with ROM-specific add guides (OriginOS「应用挂件」/ ColorOS「插件」/ HyperOS「小组件中心」), live `AppWidgetManager` added status, and an in-sheet `ModalBottomSheet` editor with animated height expansion into a focal-point pinch/drag cropper (`1:1` / `2.12:1`) and text color palette.
+- **First-Time Widget Guide Sheet**: Added `WidgetGuideBottomSheet` (3 privacy-safe placeholder cards, `去添加` deep navigation, `不再提示` persistent flag, 168-hour snooze cooldown, and active-dialog/shower conflict guard in `MainApp.kt`).
+- **UI Fixes**: Aligned `QuzhiLoginScreen`「获取验证码」button (`Button` with disabled gray fill + `8.dp` top offset & `Alignment.Bottom` matching `OutlinedTextField`), fixed step-number vertical centering (`includeFontPadding = false`), and tuned 2×2/4×2 course widget typography to prevent header/course clipping.
+
 ## v1.6.0 (versionCode 13) - 2026-12-20
 - **96-Particle Login Orbital Animation**: Ported deterministic 96-particle physics & repulsion engine (based on `ngocdevv/icloud-sign-in-animation`, MIT) driven by `withFrameNanos` + Compose `Canvas` in `LoginAndLogScreens.kt`, with 3.2s minimum duration, keyboard pre-dismiss (`140ms`), inward success shrink, and dedicated themes (`CampusOrbitalTheme.ACADEMIC`, `QUZHI`, `ECARD`) across JWXT, Quzhi, and Ecard login query screens.
 - **JWXT Remember Password**: Added `jwxt_remember_password` + `jwxt_remembered_user` / `jwxt_remembered_pass` in `AcademicStore.kt` (surviving `logout()`) and checkbox UI in `JwxtLoginScreen`.

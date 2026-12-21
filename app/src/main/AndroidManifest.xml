@@ -79,13 +79,25 @@
         <receiver
             android:name=".widget.CourseGlanceWidgetReceiver"
             android:exported="true"
-            android:label="今日课表">
+            android:label="今日课表(小)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/course_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CourseMediumGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="今日课表(中)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/course_medium_widget_info" />
         </receiver>
 
         <receiver
@@ -107,13 +119,25 @@
         <receiver
             android:name=".widget.ShowerGlanceWidgetReceiver"
             android:exported="true"
-            android:label="洗刷刷">
+            android:label="洗刷刷 · 设备">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/shower_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ShowerMediumGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="洗刷刷 · 多功能">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shower_medium_widget_info" />
         </receiver>
 
         <receiver

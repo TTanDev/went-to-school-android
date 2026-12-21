@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.widget.ShowerGlanceWidget
+import com.ttandev.wenttoschool.widget.ShowerMediumGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -124,7 +125,10 @@ class ShowerStore(private val context: Context) {
         if (_state.value.walletBalance != money) {
             _state.value = _state.value.copy(walletBalance = money)
         }
-        scope.launch(Dispatchers.IO) { runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) }
+            runCatching { ShowerMediumGlanceWidget().updateAll(context.applicationContext) }
+        }
     }
 
     private fun loadInitial(): ShowerUiState {
@@ -234,7 +238,10 @@ class ShowerStore(private val context: Context) {
                 displayName = account?.name?.takeIf { it.isNotBlank() } ?: _state.value.displayName,
                 isRefreshing = false
             )
-            scope.launch(Dispatchers.IO) { runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) } }
+            scope.launch(Dispatchers.IO) {
+            runCatching { ShowerGlanceWidget().updateAll(context.applicationContext) }
+            runCatching { ShowerMediumGlanceWidget().updateAll(context.applicationContext) }
+        }
         }
     }
 

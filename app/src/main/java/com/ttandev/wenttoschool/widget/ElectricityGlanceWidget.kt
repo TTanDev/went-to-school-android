@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -100,13 +102,18 @@ class ElectricityGlanceWidget : GlanceAppWidget() {
             SimpleDateFormat("M/d HH:mm", Locale.CHINA).format(Date(it))
         }
 
+        val bgBitmap = WidgetStyleStore.loadBackgroundBitmap(context, WtsWidgetKind.ELECTRICITY)
+        val customTextColor = WidgetStyleStore.textColor(context, WtsWidgetKind.ELECTRICITY)
+
         provideContent {
             ElectricityWidgetContent(
                 isPublicMode = mode == EcardQueryMode.PUBLIC,
                 roomNo = roomNo,
                 remainingText = reading?.remainingText,
                 deltaText = deltaText,
-                timeText = timeText
+                timeText = timeText,
+                bgBitmap = bgBitmap,
+                customTextColor = customTextColor
             )
         }
     }
@@ -118,12 +125,14 @@ private fun ElectricityWidgetContent(
     roomNo: String,
     remainingText: String?,
     deltaText: String?,
-    timeText: String?
+    timeText: String?,
+    bgBitmap: Bitmap?,
+    customTextColor: Color?
 ) {
     val bgColor = Color(0xFFFFF8EE)
-    val accent = Color(0xFFF58220)
-    val primary = Color(0xFF1C1C1E)
-    val secondary = Color(0xFF6E6E73)
+    val accent = customTextColor ?: Color(0xFFF58220)
+    val primary = customTextColor ?: Color(0xFF1C1C1E)
+    val secondary = customTextColor?.copy(alpha = 0.78f) ?: Color(0xFF6E6E73)
 
     val size = LocalSize.current
     val w = size.width.value
@@ -137,15 +146,22 @@ private fun ElectricityWidgetContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(22.dp)
-            .background(ColorProvider(bgColor))
+            .let { mod -> if (bgBitmap == null) mod.background(ColorProvider(bgColor)) else mod }
             .clickable(
                 actionStartActivity<MainActivity>(
                     actionParametersOf(ActionParameters.Key<String>("widget_action") to "open_life_electricity")
                 )
             )
-            .padding(pad)
     ) {
-        Column(modifier = GlanceModifier.fillMaxSize()) {
+        if (bgBitmap != null) {
+            Image(
+                provider = ImageProvider(bgBitmap),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxSize()
+            )
+        }
+        Column(modifier = GlanceModifier.fillMaxSize().padding(pad)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = GlanceModifier

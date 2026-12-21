@@ -5,6 +5,7 @@ import androidx.glance.appwidget.updateAll
 import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.SecurePrefs
 import com.ttandev.wenttoschool.widget.CourseGlanceWidget
+import com.ttandev.wenttoschool.widget.CourseMediumGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -144,6 +145,7 @@ class AcademicStore(private val appContext: Context) {
         _state.value = _state.value.copy(widgetMode = clamped)
         widgetScope.launch {
             runCatching { CourseGlanceWidget().updateAll(appContext) }
+            runCatching { CourseMediumGlanceWidget().updateAll(appContext) }
         }
     }
 
@@ -360,6 +362,7 @@ class AcademicStore(private val appContext: Context) {
         )
         widgetScope.launch {
             runCatching { CourseGlanceWidget().updateAll(appContext) }
+            runCatching { CourseMediumGlanceWidget().updateAll(appContext) }
             com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(appContext)
         }
     }

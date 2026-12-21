@@ -2,6 +2,7 @@ package com.ttandev.wenttoschool.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -22,6 +23,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
@@ -47,14 +49,23 @@ class PddParcelGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val bgBitmap = WidgetStyleStore.loadBackgroundBitmap(context, WtsWidgetKind.PDD_PARCEL)
+        val customTextColor = WidgetStyleStore.textColor(context, WtsWidgetKind.PDD_PARCEL)
         provideContent {
-            PddParcelWidgetContent()
+            PddParcelWidgetContent(
+                bgBitmap = bgBitmap,
+                customTextColor = customTextColor
+            )
         }
     }
 }
 
 @Composable
-private fun PddParcelWidgetContent() {
+private fun PddParcelWidgetContent(
+    bgBitmap: Bitmap?,
+    customTextColor: Color?
+) {
+    val primaryText = customTextColor ?: Color(0xFF1A1C1E)
     val idCodeIntent = Intent(
         Intent.ACTION_VIEW,
         Uri.parse("pinduoduo://com.xunmeng.pinduoduo/mdkd/package?tab=ID_CODE&entry_source=11")
@@ -65,63 +76,78 @@ private fun PddParcelWidgetContent() {
         Uri.parse("pinduoduo://com.xunmeng.pinduoduo/mdkd/package")
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(22.dp)
-            .background(ColorProvider(Color(0xFFFFF8F6)))
-            .padding(11.dp)
+            .let { mod -> if (bgBitmap == null) mod.background(ColorProvider(Color(0xFFFFF8F6))) else mod }
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(7.dp)
-                    .cornerRadius(4.dp)
-                    .background(ColorProvider(Color(0xFFE02E24)))
-            ) {}
-            Spacer(GlanceModifier.width(5.dp))
-            Text(
-                text = "拼多多取件",
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFF1A1C1E)),
-                    fontSize = fixedSp(12f),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
+        if (bgBitmap != null) {
+            Image(
+                provider = ImageProvider(bgBitmap),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxSize()
             )
         }
-
-        Spacer(GlanceModifier.height(8.dp))
-
-        Row(
+        Column(
             modifier = GlanceModifier
-                .fillMaxWidth()
-                .defaultWeight()
+                .fillMaxSize()
+                .padding(11.dp)
         ) {
-            PddHalfTile(
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = GlanceModifier
+                        .size(7.dp)
+                        .cornerRadius(4.dp)
+                        .background(ColorProvider(Color(0xFFE02E24)))
+                ) {}
+                Spacer(GlanceModifier.width(5.dp))
+                Text(
+                    text = "拼多多取件",
+                    style = TextStyle(
+                        color = ColorProvider(primaryText),
+                        fontSize = fixedSp(12f),
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+
+            Spacer(GlanceModifier.height(8.dp))
+
+            Row(
                 modifier = GlanceModifier
+                    .fillMaxWidth()
                     .defaultWeight()
-                    .fillMaxHeight()
-                    .clickable(actionStartActivity(idCodeIntent)),
-                iconRes = R.drawable.ic_widget_pdd_qr,
-                title = "身份码",
-                tileBg = Color(0x14E02E24),
-                badgeBg = Color(0x22E02E24)
-            )
-            Spacer(GlanceModifier.width(8.dp))
-            PddHalfTile(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .fillMaxHeight()
-                    .clickable(actionStartActivity(packagesIntent)),
-                iconRes = R.drawable.ic_widget_pdd_parcel,
-                title = "快递列表",
-                tileBg = Color(0x14F97316),
-                badgeBg = Color(0x22F97316)
-            )
+            ) {
+                PddHalfTile(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .fillMaxHeight()
+                        .clickable(actionStartActivity(idCodeIntent)),
+                    iconRes = R.drawable.ic_widget_pdd_qr,
+                    title = "身份码",
+                    titleColor = primaryText,
+                    tileBg = Color(0x14E02E24),
+                    badgeBg = Color(0x22E02E24)
+                )
+                Spacer(GlanceModifier.width(8.dp))
+                PddHalfTile(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .fillMaxHeight()
+                        .clickable(actionStartActivity(packagesIntent)),
+                    iconRes = R.drawable.ic_widget_pdd_parcel,
+                    title = "快递列表",
+                    titleColor = primaryText,
+                    tileBg = Color(0x14F97316),
+                    badgeBg = Color(0x22F97316)
+                )
+            }
         }
     }
 }
@@ -131,6 +157,7 @@ private fun PddHalfTile(
     modifier: GlanceModifier,
     iconRes: Int,
     title: String,
+    titleColor: Color,
     tileBg: Color,
     badgeBg: Color
 ) {
@@ -159,7 +186,7 @@ private fun PddHalfTile(
         Text(
             text = title,
             style = TextStyle(
-                color = ColorProvider(Color(0xFF1A1C1E)),
+                color = ColorProvider(titleColor),
                 fontSize = fixedSp(11.5f),
                 fontWeight = FontWeight.Medium
             ),

@@ -428,6 +428,7 @@ fun DetailedSettingsScreen(
     showerState: ShowerUiState,
     ecardState: EcardUiState,
     backdrop: Backdrop?,
+    onOpenWidgetSettings: () -> Unit,
     onShowToast: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -629,13 +630,19 @@ fun DetailedSettingsScreen(
                     InsetGroupedRow(
                         title = "显示洗浴消费趋势",
                         showChevron = false,
-                        showDivider = false,
                         trailing = {
                             IosSwitch(
                                 checked = showerState.showSpendingTrend,
                                 onCheckedChange = { showerStore.setShowSpendingTrend(it) }
                             )
                         }
+                    )
+                    InsetGroupedRow(
+                        title = "小组件",
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconTint = colors.accentBlue,
+                        showDivider = false,
+                        onClick = onOpenWidgetSettings
                     )
                 }
 

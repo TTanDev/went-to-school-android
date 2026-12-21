@@ -94,6 +94,10 @@ import com.ttandev.wenttoschool.ui.screens.ShowerDevicesScreen
 import com.ttandev.wenttoschool.ui.screens.SpendingTrendScreen
 import com.ttandev.wenttoschool.ui.screens.TimetableScreen
 import com.ttandev.wenttoschool.ui.screens.VersionScreen
+import com.ttandev.wenttoschool.ui.screens.WidgetGuideBottomSheet
+import com.ttandev.wenttoschool.ui.screens.WidgetSettingsScreen
+import com.ttandev.wenttoschool.widget.WidgetStyleStore
+import java.util.UUID
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.ui.theme.WentToSchoolTheme
@@ -114,6 +118,7 @@ enum class AppRoute {
     EXAMS,
     ACCOUNT_MANAGEMENT,
     DETAILED_SETTINGS,
+    WIDGET_SETTINGS,
     HELP_FEEDBACK,
     CONTACT_US,
     LOGS,
@@ -147,7 +152,40 @@ fun MainApp(
     var consumedElectricityScrollTrigger by remember { mutableIntStateOf(0) }
     var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
     var appToast by remember { mutableStateOf<String?>(null) }
+    var showWidgetGuide by remember { mutableStateOf(false) }
+    var launchSessionToken by remember { mutableStateOf(UUID.randomUUID().toString()) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
+
+    val hasWidgetGuideMilestone = academicState.isLoggedIn ||
+        showerState.isLoggedIn ||
+        ecardState.isLoggedIn ||
+        (ecardState.queryMode == EcardQueryMode.PUBLIC && ecardState.reading != null)
+
+    fun checkWidgetGuideIfNeeded() {
+        if (showWidgetGuide) return
+        // 正在全屏用水，或已有挤号/版本更新/错误等弹窗时不撞车，顺延到下次打开再检查
+        val hasConflict = backStack.lastOrNull() == AppRoute.ACTIVE_SHOWER ||
+            (updateState.showPopupOnce && updateState.displayLatestVersion != null) ||
+            showerState.kickedReason != null ||
+            showerState.isStarting ||
+            showerState.bleFallbackDevice != null ||
+            academicState.refreshResultMessage != null ||
+            showerState.errorMessage != null ||
+            academicState.errorMessage != null
+        if (hasConflict) return
+        if (!WidgetStyleStore.shouldCheckGuideOnSession(context, launchSessionToken)) return
+        if (WidgetStyleStore.hasAnyWidgetAdded(context)) {
+            WidgetStyleStore.markGuideSeen(context)
+        } else {
+            showWidgetGuide = true
+        }
+    }
+
+    LaunchedEffect(hasWidgetGuideMilestone) {
+        if (hasWidgetGuideMilestone) {
+            WidgetStyleStore.markGuideEligibleIfNeeded(context, launchSessionToken)
+        }
+    }
 
     fun push(route: AppRoute) {
         if (backStack.lastOrNull() != route) backStack.add(route)
@@ -232,7 +270,16 @@ fun MainApp(
     // + 趣智校园挤号检测（立即探测 + 每 25 秒轮询）+ 新版本检测
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_STOP) {
+                if (hasWidgetGuideMilestone) {
+                    WidgetStyleStore.markGuideEligibleIfNeeded(context, launchSessionToken)
+                    launchSessionToken = UUID.randomUUID().toString()
+                }
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasWidgetGuideMilestone) {
+                    WidgetStyleStore.markGuideEligibleIfNeeded(context, launchSessionToken)
+                }
+                checkWidgetGuideIfNeeded()
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
                 scope.launch { silentRefresh.runIfNeeded() }
                 scope.launch { showerStore.probeKickIfLoggedIn() }
@@ -407,6 +454,13 @@ fun MainApp(
                             showerState = showerState,
                             ecardState = ecardState,
                             backdrop = backdrop,
+                            onOpenWidgetSettings = { push(AppRoute.WIDGET_SETTINGS) },
+                            onShowToast = { appToast = it },
+                            onBack = { pop() }
+                        )
+                        AppRoute.WIDGET_SETTINGS -> WidgetSettingsScreen(
+                            academicStore = academicStore,
+                            state = academicState,
                             onShowToast = { appToast = it },
                             onBack = { pop() }
                         )
@@ -655,6 +709,27 @@ fun MainApp(
                         showerStore.clearError()
                         academicStore.clearError()
                     }) { Text("确定") }
+                }
+            )
+        }
+
+        if (showWidgetGuide) {
+            WidgetGuideBottomSheet(
+                onDismiss = {
+                    WidgetStyleStore.markGuideSnoozed(context)
+                    showWidgetGuide = false
+                },
+                onGoAdd = {
+                    WidgetStyleStore.markGuideSnoozed(context)
+                    showWidgetGuide = false
+                    selectedTab = 2
+                    backStack.clear()
+                    backStack.add(AppRoute.DETAILED_SETTINGS)
+                    backStack.add(AppRoute.WIDGET_SETTINGS)
+                },
+                onNeverRemind = {
+                    WidgetStyleStore.markGuideSeen(context)
+                    showWidgetGuide = false
                 }
             )
         }
