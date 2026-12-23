@@ -39,19 +39,23 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,11 +92,13 @@ import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LifeScreen(
     academicState: AcademicUiState,
     showerState: ShowerUiState,
     ecardState: EcardUiState,
+    onRefreshAll: suspend () -> Unit = {},
     onRefreshShower: () -> Unit,
     onOpenQuzhiLogin: () -> Unit,
     onOpenDevices: () -> Unit,
@@ -113,6 +119,8 @@ fun LifeScreen(
 ) {
     val colors = LocalWtsColors.current
     val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var isPullRefreshing by remember { mutableStateOf(false) }
     var electricitySectionY by remember { mutableIntStateOf(0) }
     var showRoomDialog by remember { mutableStateOf(false) }
     var roomDraft by remember { mutableStateOf("") }
@@ -149,15 +157,32 @@ fun LifeScreen(
         }
     }
 
-    Column(
+    PullToRefreshBox(
+        isRefreshing = isPullRefreshing,
+        onRefresh = {
+            if (!isPullRefreshing) {
+                isPullRefreshing = true
+                scope.launch {
+                    try {
+                        onRefreshAll()
+                    } finally {
+                        isPullRefreshing = false
+                    }
+                }
+            }
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp)
-            .padding(top = 18.dp, bottom = bottomBarPadding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp)
+                .padding(top = 18.dp, bottom = bottomBarPadding.calculateBottomPadding() + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
         Text(
             text = "生活",
             color = colors.primaryText,
@@ -506,6 +531,7 @@ fun LifeScreen(
                 showDivider = false,
                 onClick = onOpenExams
             )
+        }
         }
     }
 

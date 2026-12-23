@@ -34,6 +34,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
@@ -588,10 +591,14 @@ internal fun JwxtLoginOrbitalContent(
     }
 
     LaunchedEffect(Unit) {
-        val startNanos = withFrameNanos { it }
+        // 先让登录转场淡入稳定，再从 0ms 开始逐帧推进星环绽放动画
+        delay(120)
+        var prevNanos = withFrameNanos { it }
         while (true) {
             withFrameNanos { frameNanos ->
-                elapsedMs = ((frameNanos - startNanos) / 1_000_000.0).toFloat().coerceAtLeast(0f)
+                val dtMs = ((frameNanos - prevNanos) / 1_000_000.0).toFloat().coerceIn(0f, 32f)
+                prevNanos = frameNanos
+                elapsedMs += dtMs
             }
         }
     }
@@ -624,6 +631,9 @@ internal fun JwxtLoginOrbitalContent(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                // 在 DrawScope 内显式读取 elapsedMs 并实时采样，确保每一帧都会触发 Canvas 重绘，彻底消除开场跳帧
+                val currentMs = elapsedMs.toDouble()
+                CampusSignInMotion.sample(currentMs, stageDp, scene, carrierColors)
                 if (dotFade <= 0.01) return@Canvas
                 val center = Offset(size.width / 2f, size.height / 2f)
                 for (dot in scene.dots) {
@@ -791,7 +801,9 @@ fun QuzhiLoginScreen(
                         label = { Text("手机号") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentType = ContentType.PhoneNumber }
                     )
 
                     if (mode == 0) {
@@ -831,7 +843,9 @@ fun QuzhiLoginScreen(
                                 label = { Text("短信验证码") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentType = ContentType.SmsOtpCode }
                             )
                             Button(
                                 onClick = {

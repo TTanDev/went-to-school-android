@@ -68,7 +68,10 @@ data class Timetable(
     val slots: List<ClassSlot>,
     val updatedAtMillis: Long,
     val xn: String? = null,
-    val xq: String? = null
+    val xq: String? = null,
+    val enrollmentDate: String? = null,
+    val gender: String? = null,
+    val birthday: String? = null
 ) {
     val firstMonday: LocalDate get() = LocalDate.ofEpochDay(firstMondayEpochDay)
 

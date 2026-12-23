@@ -63,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -154,6 +155,8 @@ fun WidgetSettingsScreen(
     val colors = LocalWtsColors.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scrollState = rememberScrollState()
+    val searchHighlight = LocalMineSearchHighlight.current
     val romGuide = remember { WidgetStyleStore.detectRomGuide() }
 
     var addedKinds by remember { mutableStateOf(WidgetStyleStore.addedWidgetKinds(context)) }
@@ -161,6 +164,13 @@ fun WidgetSettingsScreen(
     var editingKind by remember { mutableStateOf<WtsWidgetKind?>(null) }
     var widgetModeExpanded by remember { mutableStateOf(false) }
     val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
+
+    // 搜索直达「小号课表显示模式」时自动展开选项菜单
+    LaunchedEffect(searchHighlight.pendingAnchor, searchHighlight.focusToken) {
+        if (searchHighlight.pendingAnchor == "widget_mode") {
+            widgetModeExpanded = true
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -186,7 +196,7 @@ fun WidgetSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -268,59 +278,63 @@ fun WidgetSettingsScreen(
                         WtsWidgetKind.SHOWER_SMALL, WtsWidgetKind.SHOWER_MEDIUM -> colors.accentGreen
                         WtsWidgetKind.PDD_PARCEL -> colors.accentRed
                     }
-                    InsetGroupedRow(
-                        title = "${kind.displayName}  ${kind.sizeLabel}",
-                        subtitle = if (style.isCustomized) "已自定义样式 · ${kind.subtitle}" else kind.subtitle,
-                        icon = icon,
-                        iconTint = iconTint,
-                        showDivider = index < WtsWidgetKind.entries.lastIndex,
-                        onClick = { editingKind = kind },
-                        trailing = {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        if (isAdded) colors.accentGreen.copy(alpha = 0.14f)
-                                        else colors.secondaryText.copy(alpha = 0.12f)
+                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_${kind.key}", scrollState)) {
+                        InsetGroupedRow(
+                            title = "${kind.displayName}  ${kind.sizeLabel}",
+                            subtitle = if (style.isCustomized) "已自定义样式 · ${kind.subtitle}" else kind.subtitle,
+                            icon = icon,
+                            iconTint = iconTint,
+                            showDivider = index < WtsWidgetKind.entries.lastIndex,
+                            onClick = { editingKind = kind },
+                            trailing = {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (isAdded) colors.accentGreen.copy(alpha = 0.14f)
+                                            else colors.secondaryText.copy(alpha = 0.12f)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (isAdded) "已添加" else "未添加",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isAdded) colors.accentGreen else colors.secondaryText
                                     )
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = if (isAdded) "已添加" else "未添加",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isAdded) colors.accentGreen else colors.secondaryText
-                                )
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
             // 3. 课表小号组件显示模式
             InsetGroupedSection(title = "课表小组件显示") {
-                InsetGroupedRow(
-                    title = "小号课表显示模式",
-                    showChevron = false,
-                    showDivider = widgetModeExpanded,
-                    onClick = { widgetModeExpanded = !widgetModeExpanded },
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
-                                color = colors.secondaryText,
-                                fontSize = 15.sp
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                Icons.Rounded.UnfoldMore,
-                                contentDescription = null,
-                                tint = colors.secondaryText,
-                                modifier = Modifier.size(16.dp)
-                            )
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_mode", scrollState)) {
+                    InsetGroupedRow(
+                        title = "小号课表显示模式",
+                        showChevron = false,
+                        showDivider = widgetModeExpanded,
+                        onClick = { widgetModeExpanded = !widgetModeExpanded },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
+                                    color = colors.secondaryText,
+                                    fontSize = 15.sp
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    Icons.Rounded.UnfoldMore,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
-                    }
-                )
+                    )
+                }
                 if (widgetModeExpanded) {
                     widgetModes.forEachIndexed { idx, label ->
                         val selected = state.widgetMode == idx
@@ -979,20 +993,21 @@ fun WidgetGuideBottomSheet(
 private fun GuideElectricityCard(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .size(102.dp)
+            .size(104.dp)
             .shadow(8.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(Color(0xFFFFFBF2), Color(0xFFFFF0DC))))
-            .padding(9.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Text("⚡ 宿舍电费", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E), maxLines = 1)
-            Text("宿舍 1-101", fontSize = 8.sp, color = Color(0xFF6E6E73), maxLines = 1)
+            Text("⚡ 宿舍电费", fontSize = 8.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E), maxLines = 1)
+            Text("宿舍 1-101", fontSize = 7.5.sp, lineHeight = 10.sp, color = Color(0xFF6E6E73), maxLines = 1)
         }
         Text(
             text = "56.44 度",
-            fontSize = 16.sp,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF1C1C1E),
             textAlign = TextAlign.Center,
@@ -1003,8 +1018,8 @@ private fun GuideElectricityCard(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("-0.82度", fontSize = 7.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF58220))
-            Text("12/15", fontSize = 7.5.sp, color = Color(0xFF6E6E73))
+            Text("-0.82度", fontSize = 7.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF58220), maxLines = 1)
+            Text("12/15", fontSize = 7.sp, lineHeight = 9.sp, color = Color(0xFF6E6E73), maxLines = 1)
         }
     }
 }
@@ -1059,11 +1074,11 @@ private fun GuideCourseCard(modifier: Modifier = Modifier) {
 private fun GuideShowerCard(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .size(102.dp)
+            .size(104.dp)
             .shadow(8.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(Color(0xFFF6F9FF), Color(0xFFEAF1FC))))
-            .padding(9.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -1071,35 +1086,35 @@ private fun GuideShowerCard(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("● 101 房", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E), maxLines = 1)
+            Text("● 101 房", fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E), maxLines = 1)
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color(0x2222C55E))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
-                Text("空闲", fontSize = 6.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E))
+                Text("空闲", fontSize = 6.sp, lineHeight = 8.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E))
             }
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(7.dp))
                 .background(Color(0x0D000000))
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .padding(horizontal = 6.dp, vertical = 3.dp)
         ) {
-            Text("上次消费", fontSize = 6.5.sp, color = Color(0xFF6E6E73))
-            Text("¥ 1.80", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E))
+            Text("上次消费", fontSize = 6.sp, lineHeight = 8.sp, color = Color(0xFF6E6E73), maxLines = 1)
+            Text("¥ 1.80", fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1C1C1E), maxLines = 1)
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(21.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .height(18.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(Color(0xFF1F6AF2)),
             contentAlignment = Alignment.Center
         ) {
-            Text("开阀", fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("开阀", fontSize = 7.5.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
         }
     }
 }

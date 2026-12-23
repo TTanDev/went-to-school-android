@@ -32,6 +32,7 @@ data class AcademicUiState(
     val silentRefresh: Boolean = true,
     val appearance: AppAppearance = AppAppearance.SYSTEM,
     val widgetMode: Int = 0,
+    val showStudentLevelCard: Boolean = true,
     val isFirstMondayAuto: Boolean = true,
     val autoFirstMonday: LocalDate? = null,
     val errorMessage: String? = null
@@ -63,6 +64,7 @@ class AcademicStore(private val appContext: Context) {
         val silent = prefs.getBoolean("silent_refresh", true)
         val appearance = AppAppearance.fromValue(prefs.getInt("appearance", 0))
         val widgetMode = prefs.getInt("widget_mode", 0).coerceIn(0, 2)
+        val showLevelCard = prefs.getBoolean("show_student_level_card", true)
         val autoMonday = timetable?.let { defaultFirstMonday(it.xn, it.xq) }
         val override = timetable?.let { firstMondayOverride(it.term) }
         val isAuto = override == null
@@ -78,6 +80,7 @@ class AcademicStore(private val appContext: Context) {
             silentRefresh = silent,
             appearance = appearance,
             widgetMode = widgetMode,
+            showStudentLevelCard = showLevelCard,
             isFirstMondayAuto = isAuto,
             autoFirstMonday = autoMonday
         )
@@ -87,6 +90,11 @@ class AcademicStore(private val appContext: Context) {
         val savedTerm = prefs.getString("first_monday_override_term", null)
         if (savedTerm != term || !prefs.contains("first_monday_override_day")) return null
         return prefs.getLong("first_monday_override_day", 0L)
+    }
+
+    fun setShowStudentLevelCard(enabled: Boolean) {
+        prefs.edit().putBoolean("show_student_level_card", enabled).apply()
+        _state.value = _state.value.copy(showStudentLevelCard = enabled)
     }
 
     fun updateFirstMonday(date: LocalDate) {
@@ -173,6 +181,8 @@ class AcademicStore(private val appContext: Context) {
             secure.putSecret("jwxt_user", u)
             secure.putSecret("jwxt_pass", password)
             val overrideDay = firstMondayOverride(res.term)
+            val prev = _state.value.timetable
+            val sameStudent = prev?.studentNo == res.studentNo
             val timetable = Timetable(
                 term = res.term,
                 studentName = res.studentName,
@@ -182,7 +192,10 @@ class AcademicStore(private val appContext: Context) {
                 slots = res.slots,
                 updatedAtMillis = System.currentTimeMillis(),
                 xn = res.xn,
-                xq = res.xq
+                xq = res.xq,
+                enrollmentDate = res.enrollmentDate ?: if (sameStudent) prev?.enrollmentDate else null,
+                gender = res.gender ?: if (sameStudent) prev?.gender else null,
+                birthday = res.birthday ?: if (sameStudent) prev?.birthday else null
             )
             saveTimetable(timetable, isAuto = overrideDay == null)
             _state.value = _state.value.copy(savedUsername = u, isRefreshingTimetable = false)
@@ -209,6 +222,8 @@ class AcademicStore(private val appContext: Context) {
         try {
             val res = client.fetchTimetable(cur.savedUsername, password)
             val overrideDay = firstMondayOverride(res.term)
+            val prev = _state.value.timetable
+            val sameStudent = prev?.studentNo == res.studentNo
             val timetable = Timetable(
                 term = res.term,
                 studentName = res.studentName,
@@ -218,7 +233,10 @@ class AcademicStore(private val appContext: Context) {
                 slots = res.slots,
                 updatedAtMillis = System.currentTimeMillis(),
                 xn = res.xn,
-                xq = res.xq
+                xq = res.xq,
+                enrollmentDate = res.enrollmentDate ?: if (sameStudent) prev?.enrollmentDate else null,
+                gender = res.gender ?: if (sameStudent) prev?.gender else null,
+                birthday = res.birthday ?: if (sameStudent) prev?.birthday else null
             )
             saveTimetable(timetable, isAuto = overrideDay == null)
             AppLog.i("课表静默刷新完成", "${res.term} · ${res.slots.size} 条课程")

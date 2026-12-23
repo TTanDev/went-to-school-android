@@ -1,5 +1,16 @@
 # Changelog (Developer)
 
+## v1.6.2 (versionCode 15) - 2026-12-23
+- **3D Student Level Card & Custom Avatar Cutout**:
+  - Added JWXT `STU_BaseInfoAction.do?hidOption=InitData&menucode_current=` GBK/XML parser for `<bdtime>`, `<xb>`, and `<csrq>`.
+  - Added 3D metallic `StudentLevelCard` (Lv1 Silver / Lv2 Light Gold / Lv3 Deep Gold) in `MineScreen` with gyroscope 3D tilt, metallic sheen, semester progress bar, and standalone 3D gender-matched avatars.
+  - Added `StudentLevelCardSettingsScreen` (`AppRoute.STUDENT_LEVEL_CARD_SETTINGS`) with visibility toggle, live 3D preview, custom static/GIF avatar hot-swap (`ImageDecoder` `AnimatedImageDrawable`), confirmation dialogs for reset/model-clear, full-screen freeform cropper with 48dp nearest-corner hit zones + `systemGestureExclusion()`, alpha-channel detection, and on-device **MobileSAM ONNX Runtime** (`com.microsoft.onnxruntime:onnxruntime-android:1.20.0`, OSS + GitHub fallback download, smart one-tap cutout + expandable fine-tune point prompts + pure-Kotlin transparent GIF89a encoder).
+- **Birthday Greeting Surprise Dialog**: Added `BirthdayGreetingDialog` with `birthday_card_bg.jpg`, per-`(studentNo, year)` read tracking, and auto-trigger on the student's birthday.
+- **Mine Settings Search & Life Pull-to-Refresh**: Added `MineSearch.kt` (expanding capsule search bar, history, fuzzy + blue highlight, 1.5s scroll highlight) and pull-to-refresh on `LifeScreen`.
+- **About, History & Privacy**: Added「功能介绍」(filtered `<= currentVersion`),「为 App 点颗星」, and formal 4-section「隐私说明」.
+- **Autofill & Upstream `yehu-imei/linyu` (`v3.2.2`) Port**: Added `ContentType.PhoneNumber` / `ContentType.SmsOtpCode` autofill hints on Quzhi SMS login and ported cloud water-meter stability fixes.
+- **UI & Animation Fixes**: Fixed `JwxtLoginOrbitalContent` Canvas draw-phase invalidation (sampling `elapsedMs` inside `DrawScope` with 120ms fade-in delay and clamped `dt <= 32ms`) so the opening ring bloom renders smoothly without frame skipping; fixed `WidgetGuideBottomSheet` left/right preview card bottom clipping.
+
 ## v1.6.1 (versionCode 14) - 2026-12-21
 - **6 Fixed-Size Glance Widgets**: Locked all 6 Home Screen widgets with `resizeMode="none"` in `res/xml/*_widget_info.xml` & `AndroidManifest.xml`; resized `CourseGlanceWidget` (`今日课表(小)`) to 2×2, added `CourseMediumGlanceWidget` (`今日课表(中)`, 4×2 equal-height full-day cards with 23:00 tomorrow switch and `第 x/y 周` footer), and split `ShowerMediumGlanceWidget` (`洗刷刷 · 多功能`, 4×2) from `ShowerGlanceWidget` (`洗刷刷 · 设备`, 2×2).
 - **Widget Customization & Style Store**: Added `WidgetStyleStore.kt` storing per-widget compressed JPEG backgrounds (`filesDir/widget_bg/`) and text color overrides (`wts_widget_styles`), wired across `CourseGlanceWidget.kt`, `ElectricityGlanceWidget.kt`, `ShowerGlanceWidget.kt`, and `PddParcelGlanceWidget.kt`.

@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,23 +71,32 @@ import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.GitHubUpdater
+import com.ttandev.wenttoschool.core.ReleaseHistoryItem
 import com.ttandev.wenttoschool.core.SilentRefreshCoordinator
+import com.ttandev.wenttoschool.core.StudentGreeting
 import com.ttandev.wenttoschool.ecard.EcardQueryMode
 import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.screens.AccountManagementScreen
 import com.ttandev.wenttoschool.ui.screens.ActiveShowerScreen
+import com.ttandev.wenttoschool.ui.screens.BirthdayGreetingDialog
+import com.ttandev.wenttoschool.ui.screens.BirthdayGreetingStore
 import com.ttandev.wenttoschool.ui.screens.ContactUsScreen
 import com.ttandev.wenttoschool.ui.screens.DetailedSettingsScreen
+import com.ttandev.wenttoschool.ui.screens.StudentLevelCardSettingsScreen
 import com.ttandev.wenttoschool.ui.screens.EcardLoginScreen
 import com.ttandev.wenttoschool.ui.screens.EcardResetPasswordWebScreen
 import com.ttandev.wenttoschool.ui.screens.ExamsScreen
+import com.ttandev.wenttoschool.ui.screens.FeatureIntroDetailScreen
+import com.ttandev.wenttoschool.ui.screens.FeatureIntroListScreen
 import com.ttandev.wenttoschool.ui.screens.GradesScreen
 import com.ttandev.wenttoschool.ui.screens.HelpFeedbackScreen
 import com.ttandev.wenttoschool.ui.screens.JwxtLoginScreen
 import com.ttandev.wenttoschool.ui.screens.LifeScreen
+import com.ttandev.wenttoschool.ui.screens.LocalMineSearchHighlight
 import com.ttandev.wenttoschool.ui.screens.LogScreen
 import com.ttandev.wenttoschool.ui.screens.MineScreen
+import com.ttandev.wenttoschool.ui.screens.MineSearchHighlightController
 import com.ttandev.wenttoschool.ui.screens.PrivacyNoticeScreen
 import com.ttandev.wenttoschool.ui.screens.QuzhiLoginScreen
 import com.ttandev.wenttoschool.ui.screens.ShowerBillsScreen
@@ -102,6 +112,9 @@ import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.ui.theme.WentToSchoolTheme
 import com.ttandev.wenttoschool.ui.theme.WtsToast
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -118,11 +131,14 @@ enum class AppRoute {
     EXAMS,
     ACCOUNT_MANAGEMENT,
     DETAILED_SETTINGS,
+    STUDENT_LEVEL_CARD_SETTINGS,
     WIDGET_SETTINGS,
     HELP_FEEDBACK,
     CONTACT_US,
     LOGS,
     VERSION,
+    FEATURE_INTRO,
+    FEATURE_INTRO_DETAIL,
     PRIVACY_NOTICE
 }
 
@@ -153,8 +169,14 @@ fun MainApp(
     var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
     var appToast by remember { mutableStateOf<String?>(null) }
     var showWidgetGuide by remember { mutableStateOf(false) }
+    var showBirthdayDialog by remember { mutableStateOf(false) }
+    var birthdaySalutation by remember { mutableStateOf("同学") }
+    var birthdayStudentNo by remember { mutableStateOf<String?>(null) }
+    var birthdayIsPreview by remember { mutableStateOf(false) }
+    var selectedReleaseItem by remember { mutableStateOf<ReleaseHistoryItem?>(null) }
     var launchSessionToken by remember { mutableStateOf(UUID.randomUUID().toString()) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
+    val mineSearchHighlight = remember { MineSearchHighlightController() }
 
     val hasWidgetGuideMilestone = academicState.isLoggedIn ||
         showerState.isLoggedIn ||
@@ -178,6 +200,25 @@ fun MainApp(
             WidgetStyleStore.markGuideSeen(context)
         } else {
             showWidgetGuide = true
+        }
+    }
+
+    fun checkBirthdayIfNeeded() {
+        if (showBirthdayDialog) return
+        if (backStack.lastOrNull() == AppRoute.ACTIVE_SHOWER) return
+        val tt = academicState.timetable ?: return
+        if (BirthdayGreetingStore.shouldShow(context, tt.studentNo, tt.birthday)) {
+            birthdayStudentNo = tt.studentNo
+            birthdayIsPreview = false
+            birthdaySalutation = StudentGreeting.extractSalutation(tt.studentName)
+            showBirthdayDialog = true
+        }
+    }
+
+    LaunchedEffect(academicState.timetable?.updatedAtMillis) {
+        if (academicState.timetable != null) {
+            delay(650L)
+            checkBirthdayIfNeeded()
         }
     }
 
@@ -280,6 +321,7 @@ fun MainApp(
                     WidgetStyleStore.markGuideEligibleIfNeeded(context, launchSessionToken)
                 }
                 checkWidgetGuideIfNeeded()
+                checkBirthdayIfNeeded()
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
                 scope.launch { silentRefresh.runIfNeeded() }
                 scope.launch { showerStore.probeKickIfLoggedIn() }
@@ -331,6 +373,7 @@ fun MainApp(
     }
 
     WentToSchoolTheme(appearance = academicState.appearance) {
+        CompositionLocalProvider(LocalMineSearchHighlight provides mineSearchHighlight) {
         val colors = LocalWtsColors.current
         val backdrop = rememberLayerBackdrop()
         val tabs = remember {
@@ -454,7 +497,14 @@ fun MainApp(
                             showerState = showerState,
                             ecardState = ecardState,
                             backdrop = backdrop,
+                            onOpenLevelCardSettings = { push(AppRoute.STUDENT_LEVEL_CARD_SETTINGS) },
                             onOpenWidgetSettings = { push(AppRoute.WIDGET_SETTINGS) },
+                            onShowToast = { appToast = it },
+                            onBack = { pop() }
+                        )
+                        AppRoute.STUDENT_LEVEL_CARD_SETTINGS -> StudentLevelCardSettingsScreen(
+                            academicStore = academicStore,
+                            state = academicState,
                             onShowToast = { appToast = it },
                             onBack = { pop() }
                         )
@@ -472,9 +522,25 @@ fun MainApp(
                         AppRoute.CONTACT_US -> ContactUsScreen(onBack = { pop() })
                         AppRoute.LOGS -> LogScreen(onBack = { pop() })
                         AppRoute.VERSION -> VersionScreen(
+                            onOpenFeatureIntro = { push(AppRoute.FEATURE_INTRO) },
                             onOpenPrivacy = { push(AppRoute.PRIVACY_NOTICE) },
                             onBack = { pop() }
                         )
+                        AppRoute.FEATURE_INTRO -> FeatureIntroListScreen(
+                            onOpenDetail = { item ->
+                                selectedReleaseItem = item
+                                push(AppRoute.FEATURE_INTRO_DETAIL)
+                            },
+                            onBack = { pop() }
+                        )
+                        AppRoute.FEATURE_INTRO_DETAIL -> {
+                            val item = selectedReleaseItem
+                            if (item != null) {
+                                FeatureIntroDetailScreen(item = item, onBack = { pop() })
+                            } else {
+                                pop()
+                            }
+                        }
                         AppRoute.PRIVACY_NOTICE -> PrivacyNoticeScreen(onBack = { pop() })
                         null -> {
                             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -490,6 +556,26 @@ fun MainApp(
                                         academicState = academicState,
                                         showerState = showerState,
                                         ecardState = ecardState,
+                                        onRefreshAll = {
+                                            coroutineScope {
+                                                val jobs = mutableListOf<kotlinx.coroutines.Deferred<Any?>>()
+                                                if (showerState.isLoggedIn) {
+                                                    jobs.add(async { showerStore.refreshAll() })
+                                                }
+                                                if ((ecardState.isLoggedIn || ecardState.queryMode == EcardQueryMode.PUBLIC) &&
+                                                    ecardState.roomNo.isNotBlank()
+                                                ) {
+                                                    jobs.add(async { ecardStore.refresh() })
+                                                }
+                                                if (academicState.isLoggedIn && academicState.grades != null) {
+                                                    jobs.add(async { academicStore.refreshGrades() })
+                                                }
+                                                if (academicState.isLoggedIn && academicState.exams != null) {
+                                                    jobs.add(async { academicStore.refreshExams() })
+                                                }
+                                                jobs.awaitAll()
+                                            }
+                                        },
                                         onRefreshShower = { scope.launch { showerStore.refreshAll() } },
                                         onOpenQuzhiLogin = { push(AppRoute.QUZHI_LOGIN) },
                                         onOpenDevices = { push(AppRoute.SHOWER_DEVICES) },
@@ -524,6 +610,16 @@ fun MainApp(
                                         onOpenDetailedSettings = { push(AppRoute.DETAILED_SETTINGS) },
                                         onOpenHelpFeedback = { push(AppRoute.HELP_FEEDBACK) },
                                         onOpenVersion = { push(AppRoute.VERSION) },
+                                        onNavigateFromSearch = { routes, anchor ->
+                                            backStack.clear()
+                                            routes.forEach { route ->
+                                                if (route == AppRoute.ECARD_LOGIN) {
+                                                    ecardInitialMode = null
+                                                }
+                                                backStack.add(route)
+                                            }
+                                            mineSearchHighlight.focus(anchor)
+                                        },
                                         bottomBarPadding = bottomPadding
                                     )
                                 }
@@ -713,6 +809,18 @@ fun MainApp(
             )
         }
 
+        if (showBirthdayDialog) {
+            BirthdayGreetingDialog(
+                salutation = birthdaySalutation,
+                onDismiss = {
+                    if (!birthdayIsPreview) {
+                        birthdayStudentNo?.let { BirthdayGreetingStore.markSeen(context, it) }
+                    }
+                    showBirthdayDialog = false
+                }
+            )
+        }
+
         if (showWidgetGuide) {
             WidgetGuideBottomSheet(
                 onDismiss = {
@@ -732,6 +840,7 @@ fun MainApp(
                     showWidgetGuide = false
                 }
             )
+        }
         }
     }
 }

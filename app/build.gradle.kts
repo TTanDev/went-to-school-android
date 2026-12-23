@@ -21,8 +21,8 @@ android {
     applicationId = "com.ttandev.wenttoschool"
     minSdk = 29
     targetSdk = 36
-    versionCode = 14
-    versionName = "1.6.1"
+    versionCode = 15
+    versionName = "1.6.2"
   }
 
   signingConfigs {
@@ -94,6 +94,7 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.coil.compose)
   implementation(libs.coil.network.okhttp)
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
   // Widgets & Background Refresh
   implementation(libs.androidx.glance.appwidget)

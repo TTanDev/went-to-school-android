@@ -393,15 +393,36 @@ class ShowerStore(private val context: Context) {
             _state.value = _state.value.copy(startingText = "正在等待设备响应…")
             var confirmedOrderNo = rate.data?.orderNo.orEmpty()
             var autoDisCon = rate.data?.autoDisConTime ?: 0
+            var preDeductYuan = rate.data?.preDeductYuan
             var opened = false
-            repeat(9) {
+            // 从 downRate 成功返回后起算 12 秒轮询预算，避免服务端偶发慢响应吃光窗口（上游 Issue #28）
+            val deadlineMs = System.currentTimeMillis() + 12_000L
+            for (i in 0 until 12) {
+                if (i > 0 && System.currentTimeMillis() >= deadlineMs) {
+                    AppLog.w("云端开阀确认超时（12s 预算用完）")
+                    break
+                }
                 delay(700)
                 val r = runCatching { api.cloudDownRateResult(sn) }.getOrNull()
                 if (r?.success == true && r.data?.looksOpened == true) {
                     if (!r.data.orderNo.isNullOrEmpty()) confirmedOrderNo = r.data.orderNo
                     if ((r.data.autoDisConTime ?: 0) > 0) autoDisCon = r.data.autoDisConTime!!
                     opened = true
-                    return@repeat
+                    break
+                }
+            }
+            // 轮询未拿到回执时用 queryUsing 兜底核对一次，防止设备已出水却误报失败
+            if (!opened) {
+                val fallbackUsing = runCatching { api.queryUsing(sn) }.getOrNull()
+                if (fallbackUsing != null &&
+                    (fallbackUsing.errorCode == 307 || (fallbackUsing.success && !fallbackUsing.data?.orderNo.isNullOrEmpty())) &&
+                    fallbackUsing.data?.isOwner == true &&
+                    !fallbackUsing.data.orderNo.isNullOrEmpty()
+                ) {
+                    confirmedOrderNo = fallbackUsing.data.orderNo
+                    preDeductYuan = fallbackUsing.data.preDeductMoney ?: preDeductYuan
+                    opened = true
+                    AppLog.i("云端开阀结果由 queryUsing 兜底确认 orderNo=$confirmedOrderNo")
                 }
             }
             if (!opened) {
@@ -415,7 +436,7 @@ class ShowerStore(private val context: Context) {
                     orderNo = confirmedOrderNo,
                     consumeDate = rate.data?.consumeDate.orEmpty(),
                     startedAtMillis = System.currentTimeMillis(),
-                    preDeductMoney = rate.data?.preDeductYuan,
+                    preDeductMoney = preDeductYuan,
                     channel = ShowerChannel.CLOUD,
                     autoDisConSec = autoDisCon
                 )
@@ -535,11 +556,60 @@ class ShowerStore(private val context: Context) {
         _state.value = _state.value.copy(isStopping = true)
         try {
             if (order.channel == ShowerChannel.CLOUD) {
-                val closeResp = api.cloudCloseOrder(order.snCode, order.orderNo)
-                if (!closeResp.success && closeResp.errorCode != 307) {
+                // 关阀前核对在用态：仅当确认已被他人/新单替换才跳过 closeOrder；
+                // 若 queryUsing 因 4G 缓存提前过期返回空闲但本地持有原单号（上游 Issue #24），仍补发一次 closeOrder 保底停水。
+                val preUsing = runCatching { api.queryUsing(order.snCode) }.getOrNull()
+                val inUse = preUsing != null &&
+                    (preUsing.errorCode == 307 || (preUsing.success && !preUsing.data?.orderNo.isNullOrEmpty()))
+                var targetOrderNo = order.orderNo
+                var initialWasIdle = false
+                if (inUse) {
+                    val activeNo = preUsing?.data?.orderNo.orEmpty()
+                    val isOwner = preUsing?.data?.isOwner == true
+                    if (!isOwner || (targetOrderNo.isNotEmpty() && activeNo.isNotEmpty() && activeNo != targetOrderNo)) {
+                        finishOrder("本次用水已结束")
+                        return
+                    }
+                    if (targetOrderNo.isEmpty() && activeNo.isNotEmpty()) {
+                        targetOrderNo = activeNo
+                    }
+                } else if (preUsing?.success == true) {
+                    if (targetOrderNo.isEmpty()) {
+                        finishOrder("已结束用水")
+                        return
+                    }
+                    initialWasIdle = true
+                    AppLog.w("关阀前 queryUsing 返回空闲，但本地持有原单 $targetOrderNo，补发一次 closeOrder 保底停水")
+                }
+
+                val closeResp = try {
+                    api.cloudCloseOrder(order.snCode, targetOrderNo)
+                } catch (e: Exception) {
+                    val afterUsing = runCatching { api.queryUsing(order.snCode) }.getOrNull()
+                    val stillInUse = afterUsing != null &&
+                        (afterUsing.errorCode == 307 || (afterUsing.success && !afterUsing.data?.orderNo.isNullOrEmpty()))
+                    if (!initialWasIdle && afterUsing?.success == true && !stillInUse &&
+                        api.probeUnsettledPreDeduct(order.snCode, targetOrderNo) == UnsettledPreDeductState.SETTLED_OR_OTHER
+                    ) {
+                        finishOrder("已结束用水")
+                        return
+                    }
                     _state.value = _state.value.copy(
                         isStopping = false,
-                        errorMessage = closeResp.displayMessage ?: "关阀失败，请重试"
+                        errorMessage = e.message ?: "关闭结果未确认，设备可能仍在出水"
+                    )
+                    return
+                }
+
+                val msg = closeResp.displayMessage
+                val accepted = closeResp.success ||
+                    closeResp.errorCode == 307 ||
+                    msg?.contains("已在") == true ||
+                    (initialWasIdle && ShowerApiClient.isAlreadyClosedCloseOrderMessage(msg))
+                if (!accepted) {
+                    _state.value = _state.value.copy(
+                        isStopping = false,
+                        errorMessage = msg ?: "关阀失败，请重试"
                     )
                     return
                 }

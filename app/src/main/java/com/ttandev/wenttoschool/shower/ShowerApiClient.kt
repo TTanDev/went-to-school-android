@@ -5,6 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -24,12 +28,38 @@ sealed class ShowerApiException(message: String) : Exception(message) {
     class Transport(message: String) : ShowerApiException(message)
 }
 
+enum class UnsettledPreDeductState {
+    UNSETTLED,
+    SETTLED_OR_OTHER,
+    NETWORK_ERROR,
+    STALE_SESSION
+}
+
 class ShowerApiClient(private val session: ShowerSession) {
     companion object {
         const val BASE_URL = "https://v3-api.china-qzxy.cn"
         private const val CONFIG_KEYS =
             "module_list,advertise_type,question_list,service_phone_list," +
                 "banner_list_app,activity_list_app,aliCard_popup_config"
+
+        /** `queryUsing` 因服务端缓存提前过期回空闲后，补发 `closeOrder` 若明确告知订单已收口，仍视为已结束。 */
+        fun isAlreadyClosedCloseOrderMessage(message: String?): Boolean {
+            val text = message?.trim().orEmpty()
+            if (text.isEmpty()) return false
+            return listOf("已结束", "已关闭", "不存在", "已完成", "未在使用", "无订单", "已结算")
+                .any { text.contains(it) }
+        }
+
+        /** 判断 `/order/consumeOrder/result/query` 是否仍处于「原单未结算且预扣全额未退」态（上游 Issue #24）。 */
+        fun isUnsettledPreDeductResponse(raw: String): Boolean {
+            val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return false
+            if (root["success"]?.jsonPrimitive?.booleanOrNull != true) return false
+            val data = runCatching { root["data"]?.jsonObject }.getOrNull() ?: return false
+            val consume = data["consumeMoney"]?.jsonPrimitive?.doubleOrNull ?: return false
+            val preDeduct = data["preDeductMoney"]?.jsonPrimitive?.doubleOrNull ?: return false
+            val preAfter = data["preDeductMoneyAfter"]?.jsonPrimitive?.doubleOrNull ?: return false
+            return consume == 0.0 && preDeduct > 0.0 && preAfter == preDeduct
+        }
     }
 
     private val client = OkHttpClient.Builder()
@@ -300,6 +330,31 @@ class ShowerApiClient(private val session: ShowerSession) {
     suspend fun cloudCloseOrder(snCode: String, orderNo: String): ApiResponse<JsonElement> {
         val raw = postForm("/order/tcpDevice/closeOrder", mapOf("snCode" to snCode, "orderNo" to orderNo), tag = "closeOrder")
         return decodeShell(raw)
+    }
+
+    suspend fun consumeOrderResultRaw(snCode: String, orderNo: String): String =
+        postForm(
+            "/order/consumeOrder/result/query",
+            mapOf("snCode" to snCode, "orderNo" to orderNo),
+            tag = "consumeResult"
+        )
+
+    /** 探测原订单是否仍处于「消费为 0 且预扣全额未结算」态，明确区分会话过期与网络异常。 */
+    suspend fun probeUnsettledPreDeduct(snCode: String, orderNo: String): UnsettledPreDeductState {
+        if (orderNo.isBlank()) return UnsettledPreDeductState.SETTLED_OR_OTHER
+        if (!session.current.isLoggedIn) return UnsettledPreDeductState.STALE_SESSION
+        return try {
+            val raw = consumeOrderResultRaw(snCode, orderNo)
+            if (!session.current.isLoggedIn) return UnsettledPreDeductState.STALE_SESSION
+            if (isUnsettledPreDeductResponse(raw)) UnsettledPreDeductState.UNSETTLED
+            else UnsettledPreDeductState.SETTLED_OR_OTHER
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            UnsettledPreDeductState.STALE_SESSION
+        } catch (_: ShowerApiException.Unauthorized) {
+            UnsettledPreDeductState.STALE_SESSION
+        } catch (_: Exception) {
+            UnsettledPreDeductState.NETWORK_ERROR
+        }
     }
 
     suspend fun bleRateOrder(

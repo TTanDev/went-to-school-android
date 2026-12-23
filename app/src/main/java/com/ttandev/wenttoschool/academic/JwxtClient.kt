@@ -26,7 +26,10 @@ data class JwxtResult(
     val term: String,
     val xn: String,
     val xq: String,
-    val slots: List<ClassSlot>
+    val slots: List<ClassSlot>,
+    val enrollmentDate: String? = null,
+    val gender: String? = null,
+    val birthday: String? = null
 )
 
 class JwxtException(message: String) : Exception(message)
@@ -165,6 +168,7 @@ class JwxtClient {
         val slots = parsed.courses.map { c ->
             ClassSlot(c.name, c.teacher, c.room, c.day, c.startPeriod, c.endPeriod, c.weeks)
         }
+        val (enrollmentDate, gender, birthday) = fetchStudentBaseInfoWithActiveSession()
         return JwxtResult(
             studentNo = parsed.studentNo ?: username,
             studentName = parsed.studentName.orEmpty(),
@@ -172,8 +176,36 @@ class JwxtClient {
             term = pick("_xnxqDesc", main).orEmpty(),
             xn = xn,
             xq = xq,
-            slots = slots
+            slots = slots,
+            enrollmentDate = enrollmentDate,
+            gender = gender,
+            birthday = birthday
         )
+    }
+
+    /** 复用当前教务 Cookie 拉取学籍基本信息（入学时间 / 性别 / 出生日期），异常时静默兜底 */
+    private fun fetchStudentBaseInfoWithActiveSession(): Triple<String?, String?, String?> {
+        return try {
+            val data = send(
+                method = "POST",
+                path = "/STU_BaseInfoAction.do?hidOption=InitData&menucode_current=",
+                body = "",
+                referer = "$BASE_URL/student/stu.xsxj.xjda.jbxx.html",
+                xhr = true
+            )
+            val xml = JwxtGradesParser.decodeHtml(data)
+            val bd = Regex("<bdtime>([^<]*)</bdtime>").find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            val xb = Regex("<xb>([^<]*)</xb>").find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            val csrq = Regex("<csrq>([^<]*)</csrq>").find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            Triple(
+                bd.ifEmpty { null },
+                xb.ifEmpty { null },
+                csrq.ifEmpty { null }
+            )
+        } catch (e: Exception) {
+            AppLog.w("学籍基本信息拉取跳过", e.message ?: "未知错误")
+            Triple(null, null, null)
+        }
     }
 
     suspend fun fetchGrades(username: String, password: String): AcademicGrades = withContext(Dispatchers.IO) {

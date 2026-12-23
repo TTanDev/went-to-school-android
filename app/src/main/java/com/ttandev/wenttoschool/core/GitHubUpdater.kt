@@ -28,8 +28,21 @@ data class GitHubRelease(
     val name: String = "",
     val body: String = "",
     @SerialName("html_url") val htmlUrl: String = "",
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    @SerialName("published_at") val publishedAt: String = "",
+    @SerialName("created_at") val createdAt: String = "",
     val assets: List<GitHubAsset> = emptyList()
 )
+
+@Serializable
+data class ReleaseHistoryItem(
+    val version: String,
+    val dateText: String,
+    val notes: String
+) {
+    val title: String get() = "上了个学 $version 主要更新"
+}
 
 @Serializable
 data class GitHubAsset(
@@ -63,12 +76,15 @@ data class UpdateUiState(
  */
 object GitHubUpdater {
     const val REPO = "TTanDev/went-to-school-android"
+    const val REPO_URL = "https://github.com/$REPO"
     const val OSS_MIRROR_1_URL =
         "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/app-release.zip"
     private const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases?per_page=30"
     private const val PREFS_NAME = "wts_update_prefs"
     private const val KEY_PROMPTED_VERSION = "prompted_version"
     private const val KEY_CACHED_VERSION = "cached_available_version"
+    private const val KEY_CACHED_HISTORY = "cached_release_history_v1"
     private const val MIN_SILENT_INTERVAL_MS = 15L * 60L * 1000L
 
     private val client = OkHttpClient.Builder()
@@ -134,6 +150,63 @@ object GitHubUpdater {
         } finally {
             silentChecking = false
         }
+    }
+
+    fun loadCachedReleaseHistory(context: Context): List<ReleaseHistoryItem> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CACHED_HISTORY, null)
+            .orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val decoded = runCatching { json.decodeFromString<List<ReleaseHistoryItem>>(raw) }.getOrDefault(emptyList())
+        return filterAndSortHistory(decoded)
+    }
+
+    /** 拉取全部发行版更新说明，并过滤掉高于当前 App 版本的发行版（最高仅展示到当前版本）。 */
+    suspend fun fetchReleaseHistory(context: Context): Result<List<ReleaseHistoryItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url(RELEASES_API)
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            val bodyStr = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                resp.body?.string().orEmpty()
+            }
+            val releases = json.decodeFromString<List<GitHubRelease>>(bodyStr)
+            val mapped = releases.mapNotNull { rel ->
+                if (rel.draft || rel.prerelease) return@mapNotNull null
+                val ver = rel.tagName.trim().removePrefix("v").removePrefix("V")
+                if (ver.isBlank()) return@mapNotNull null
+                val rawDate = rel.publishedAt.ifBlank { rel.createdAt }
+                val dateText = if (rawDate.length >= 10) rawDate.substring(0, 10) else ""
+                ReleaseHistoryItem(version = ver, dateText = dateText, notes = rel.body.trim())
+            }
+            val filtered = filterAndSortHistory(mapped)
+            runCatching {
+                val encoded = kotlinx.serialization.json.Json.encodeToString(
+                    kotlinx.serialization.builtins.ListSerializer(ReleaseHistoryItem.serializer()),
+                    filtered
+                )
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_CACHED_HISTORY, encoded)
+                    .apply()
+            }
+            filtered
+        }
+    }
+
+    private fun filterAndSortHistory(items: List<ReleaseHistoryItem>): List<ReleaseHistoryItem> {
+        val current = BuildConfig.VERSION_NAME
+        return items
+            .filter { !isNewer(it.version, current) }
+            .sortedWith { a, b ->
+                when {
+                    isNewer(a.version, b.version) -> -1
+                    isNewer(b.version, a.version) -> 1
+                    else -> 0
+                }
+            }
     }
 
     fun applyCheckResult(context: Context, info: UpdateCheckResult, allowPopup: Boolean) {
