@@ -172,45 +172,6 @@ data class StudentLevelInfo(
     }
 }
 
-/**
- * 生日祝福按「学号 + 自然年」记录已读状态：
- * - 当年关闭过一次后不再重复弹出（即使当天重新登录同一账号）；
- * - 切换为其他同学账号或进入下一年时会自动重新判定。
- */
-object BirthdayGreetingStore {
-    private const val PREF_NAME = "wts_birthday_v1"
-
-    fun isBirthdayToday(rawBirthday: String?, today: LocalDate = LocalDate.now()): Boolean {
-        val raw = rawBirthday?.trim().orEmpty()
-        if (raw.isEmpty()) return false
-        val parts = raw.split("-")
-        if (parts.size < 3) return false
-        val bMonth = parts[1].toIntOrNull() ?: return false
-        val bDay = parts[2].toIntOrNull() ?: return false
-        if (bMonth == today.monthValue && bDay == today.dayOfMonth) return true
-        if (bMonth == 2 && bDay == 29 && today.monthValue == 2 && today.dayOfMonth == 28 && !today.isLeapYear) {
-            return true
-        }
-        return false
-    }
-
-    private fun seenKey(studentNo: String, today: LocalDate): String =
-        "seen_${studentNo}_${today.year}"
-
-    fun shouldShow(context: Context, studentNo: String, rawBirthday: String?, today: LocalDate = LocalDate.now()): Boolean {
-        if (studentNo.isBlank() || !isBirthdayToday(rawBirthday, today)) return false
-        return !context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getBoolean(seenKey(studentNo, today), false)
-    }
-
-    fun markSeen(context: Context, studentNo: String, today: LocalDate = LocalDate.now()) {
-        if (studentNo.isBlank()) return
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(seenKey(studentNo, today), true)
-            .apply()
-    }
-}
 
 @Composable
 private fun rememberGyroTilt(): State<Pair<Float, Float>> {
@@ -751,9 +712,7 @@ fun StudentLevelCardSettingsScreen(
     val scrollState = rememberScrollState()
     val avatarRev by StudentCardAvatarStore.revision.collectAsState()
     val hasCustom = remember(avatarRev) { StudentCardAvatarStore.hasCustomAvatar(context) }
-    var modelDownloaded by remember { mutableStateOf(MobileSAMModelManager.isDownloaded(context)) }
     var showResetAvatarDialog by remember { mutableStateOf(false) }
-    var showDeleteModelDialog by remember { mutableStateOf(false) }
     var pendingPickUri by remember { mutableStateOf<Uri?>(null) }
 
     val previewInfo = remember(state.timetable) {
@@ -774,11 +733,9 @@ fun StudentLevelCardSettingsScreen(
             sourceUri = pendingPickUri!!,
             onCancel = {
                 pendingPickUri = null
-                modelDownloaded = MobileSAMModelManager.isDownloaded(context)
             },
             onComplete = { finalBytes ->
                 pendingPickUri = null
-                modelDownloaded = MobileSAMModelManager.isDownloaded(context)
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
                         StudentCardAvatarStore.saveBytes(context, finalBytes)
@@ -831,7 +788,7 @@ fun StudentLevelCardSettingsScreen(
                         title = if (hasCustom) "更换人物图片" else "选择人物图片",
                         titleColor = colors.accentBlue,
                         showChevron = false,
-                        showDivider = hasCustom || modelDownloaded,
+                        showDivider = hasCustom,
                         onClick = { imagePicker.launch("image/*") }
                     )
                 }
@@ -840,18 +797,8 @@ fun StudentLevelCardSettingsScreen(
                         title = "恢复默认",
                         titleColor = colors.accentRed,
                         showChevron = false,
-                        showDivider = modelDownloaded,
-                        onClick = { showResetAvatarDialog = true }
-                    )
-                }
-                if (modelDownloaded) {
-                    InsetGroupedRow(
-                        title = "清除本地抠图模型",
-                        value = "已缓存",
-                        titleColor = colors.accentRed,
-                        showChevron = false,
                         showDivider = false,
-                        onClick = { showDeleteModelDialog = true }
+                        onClick = { showResetAvatarDialog = true }
                     )
                 }
             }
@@ -897,140 +844,5 @@ fun StudentLevelCardSettingsScreen(
         )
     }
 
-    if (showDeleteModelDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteModelDialog = false },
-            title = { Text("清除本地抠图模型") },
-            text = { Text("清除后将释放本地缓存空间，下次需要抠图时需重新从云端下载模型。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteModelDialog = false
-                        MobileSAMModelManager.deleteModel(context)
-                        modelDownloaded = false
-                        onShowToast("已清除本地抠图模型")
-                    }
-                ) {
-                    Text("确认清除", color = colors.accentRed)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteModelDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }
 
-/**
- * 生日祝福惊喜弹窗。
- */
-@Composable
-fun BirthdayGreetingDialog(
-    salutation: String,
-    onDismiss: () -> Unit
-) {
-    val scale = remember { Animatable(0.86f) }
-    LaunchedEffect(Unit) {
-        scale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.48f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(312.dp)
-                .height(408.dp)
-                .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                }
-                .shadow(24.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .border(1.5.dp, Color(0xFFFFEDC7).copy(alpha = 0.85f), RoundedCornerShape(28.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.birthday_card_bg),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 26.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(Modifier.height(68.dp))
-
-                Text(
-                    text = "生日快乐，$salutation",
-                    color = Color(0xFF573314),
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    text = "一岁一礼，一寸欢喜\n岁岁常欢愉，年年皆胜意",
-                    color = Color(0xFF734A24),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 28.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(22.dp))
-
-                Text(
-                    text = "— 上了个学 App",
-                    color = Color(0xFF8F6338).copy(alpha = 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                Box(
-                    modifier = Modifier
-                        .shadow(10.dp, CircleShape, ambientColor = Color(0xFFC77526), spotColor = Color(0xFFC77526))
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFFE69E40), Color(0xFFD17D2E))
-                            )
-                        )
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 32.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "收下这份祝福",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-    }
-}

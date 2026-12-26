@@ -44,7 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
@@ -82,11 +81,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -107,10 +109,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.academic.AcademicUiState
+import com.ttandev.wenttoschool.ui.theme.GlassOptionOverlay
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ttandev.wenttoschool.widget.WidgetCustomStyle
 import com.ttandev.wenttoschool.widget.WidgetStyleStore
 import com.ttandev.wenttoschool.widget.WtsWidgetKind
@@ -119,6 +124,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
+import com.ttandev.wenttoschool.ui.theme.WtsIcons
 
 private data class WidgetColorPreset(
     val name: String,
@@ -164,6 +170,9 @@ fun WidgetSettingsScreen(
     var editingKind by remember { mutableStateOf<WtsWidgetKind?>(null) }
     var widgetModeExpanded by remember { mutableStateOf(false) }
     val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
+    var widgetModeAnchor by remember { mutableStateOf<Rect?>(null) }
+    var rootBounds by remember { mutableStateOf(Rect.Zero) }
+    val localBackdrop = rememberLayerBackdrop()
 
     // 搜索直达「小号课表显示模式」时自动展开选项菜单
     LaunchedEffect(searchHighlight.pendingAnchor, searchHighlight.focusToken) {
@@ -186,184 +195,184 @@ fun WidgetSettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
+            .onGloballyPositioned { rootBounds = it.boundsInRoot() }
     ) {
-        IosGlassTopBar(title = "小组件", onBack = onBack)
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .layerBackdrop(localBackdrop)
         ) {
-            // 1. 机型 ROM 专属添加指引
-            InsetGroupedSection(title = "如何添加到桌面 · ${romGuide.romName}") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = romGuide.highlight,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.accentBlue,
-                        lineHeight = 19.sp
-                    )
-                    romGuide.steps.forEachIndexed { idx, step ->
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 1.dp)
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentBlue),
-                                contentAlignment = Alignment.Center
+            IosGlassTopBar(title = "小组件", onBack = onBack)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                // 1. 机型 ROM 专属添加指引
+                InsetGroupedSection(title = "如何添加到桌面 · ${romGuide.romName}") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = romGuide.highlight,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accentBlue,
+                            lineHeight = 19.sp
+                        )
+                        romGuide.steps.forEachIndexed { idx, step ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    style = TextStyle(
-                                        lineHeight = 11.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        lineHeightStyle = LineHeightStyle(
-                                            alignment = LineHeightStyle.Alignment.Center,
-                                            trim = LineHeightStyle.Trim.Both
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentBlue),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        style = TextStyle(
+                                            lineHeight = 11.sp,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            lineHeightStyle = LineHeightStyle(
+                                                alignment = LineHeightStyle.Alignment.Center,
+                                                trim = LineHeightStyle.Trim.Both
+                                            )
                                         )
                                     )
+                                }
+                                Text(
+                                    text = step,
+                                    fontSize = 14.sp,
+                                    color = colors.primaryText,
+                                    lineHeight = 20.sp,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            Text(
-                                text = step,
-                                fontSize = 14.sp,
-                                color = colors.primaryText,
-                                lineHeight = 20.sp,
-                                modifier = Modifier.weight(1f)
+                        }
+                    }
+                }
+
+                // 2. 全部 6 个小组件列表与样式自定义入口
+                InsetGroupedSection(
+                    title = "桌面小组件（已添加 ${addedKinds.size}/${WtsWidgetKind.entries.size}）",
+                    footer = "点击任意小组件可更换自定义背景图或调整文字颜色。"
+                ) {
+                    val rev = styleRevision // 订阅变化
+                    WtsWidgetKind.entries.forEachIndexed { index, kind ->
+                        val isAdded = addedKinds.contains(kind)
+                        val style = remember(rev, kind) { WidgetStyleStore.style(context, kind) }
+                        val icon = when (kind) {
+                            WtsWidgetKind.COURSE_SMALL -> Icons.Rounded.CalendarToday
+                            WtsWidgetKind.COURSE_MEDIUM -> Icons.Rounded.CalendarMonth
+                            WtsWidgetKind.ELECTRICITY -> WtsIcons.Bolt
+                            WtsWidgetKind.SHOWER_SMALL -> Icons.Rounded.Shower
+                            WtsWidgetKind.SHOWER_MEDIUM -> WtsIcons.Split2x1
+                            WtsWidgetKind.PDD_PARCEL -> WtsIcons.Parcel
+                        }
+                        val iconTint = when (kind) {
+                            WtsWidgetKind.COURSE_SMALL, WtsWidgetKind.COURSE_MEDIUM -> colors.accentBlue
+                            WtsWidgetKind.ELECTRICITY -> colors.accentOrange
+                            WtsWidgetKind.SHOWER_SMALL, WtsWidgetKind.SHOWER_MEDIUM -> colors.accentGreen
+                            WtsWidgetKind.PDD_PARCEL -> colors.accentRed
+                        }
+                        Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_${kind.key}", scrollState)) {
+                            InsetGroupedRow(
+                                title = "${kind.displayName}  ${kind.sizeLabel}",
+                                subtitle = if (style.isCustomized) "已自定义样式 · ${kind.subtitle}" else kind.subtitle,
+                                icon = icon,
+                                iconTint = iconTint,
+                                showDivider = index < WtsWidgetKind.entries.lastIndex,
+                                onClick = { editingKind = kind },
+                                trailing = {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                if (isAdded) colors.accentGreen.copy(alpha = 0.14f)
+                                                else colors.secondaryText.copy(alpha = 0.12f)
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isAdded) "已添加" else "未添加",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isAdded) colors.accentGreen else colors.secondaryText
+                                        )
+                                    }
+                                }
                             )
                         }
                     }
                 }
-            }
 
-            // 2. 全部 6 个小组件列表与样式自定义入口
-            InsetGroupedSection(
-                title = "桌面小组件（已添加 ${addedKinds.size}/${WtsWidgetKind.entries.size}）",
-                footer = "点击任意小组件可更换自定义背景图或调整文字颜色。"
-            ) {
-                val rev = styleRevision // 订阅变化
-                WtsWidgetKind.entries.forEachIndexed { index, kind ->
-                    val isAdded = addedKinds.contains(kind)
-                    val style = remember(rev, kind) { WidgetStyleStore.style(context, kind) }
-                    val icon = when (kind) {
-                        WtsWidgetKind.COURSE_SMALL -> Icons.Rounded.CalendarToday
-                        WtsWidgetKind.COURSE_MEDIUM -> Icons.Rounded.CalendarMonth
-                        WtsWidgetKind.ELECTRICITY -> Icons.Rounded.AutoAwesome
-                        WtsWidgetKind.SHOWER_SMALL, WtsWidgetKind.SHOWER_MEDIUM -> Icons.Rounded.Shower
-                        WtsWidgetKind.PDD_PARCEL -> Icons.Rounded.AutoAwesome
-                    }
-                    val iconTint = when (kind) {
-                        WtsWidgetKind.COURSE_SMALL, WtsWidgetKind.COURSE_MEDIUM -> colors.accentBlue
-                        WtsWidgetKind.ELECTRICITY -> colors.accentOrange
-                        WtsWidgetKind.SHOWER_SMALL, WtsWidgetKind.SHOWER_MEDIUM -> colors.accentGreen
-                        WtsWidgetKind.PDD_PARCEL -> colors.accentRed
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_${kind.key}", scrollState)) {
+                // 3. 课表小号组件显示模式
+                InsetGroupedSection(title = "课表小组件显示") {
+                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_mode", scrollState).onGloballyPositioned { widgetModeAnchor = it.boundsInRoot() }) {
                         InsetGroupedRow(
-                            title = "${kind.displayName}  ${kind.sizeLabel}",
-                            subtitle = if (style.isCustomized) "已自定义样式 · ${kind.subtitle}" else kind.subtitle,
-                            icon = icon,
-                            iconTint = iconTint,
-                            showDivider = index < WtsWidgetKind.entries.lastIndex,
-                            onClick = { editingKind = kind },
+                            title = "小号课表显示模式",
+                            showChevron = false,
+                            showDivider = false,
+                            onClick = { widgetModeExpanded = !widgetModeExpanded },
                             trailing = {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(
-                                            if (isAdded) colors.accentGreen.copy(alpha = 0.14f)
-                                            else colors.secondaryText.copy(alpha = 0.12f)
-                                        )
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { widgetModeExpanded = !widgetModeExpanded }
                                 ) {
                                     Text(
-                                        text = if (isAdded) "已添加" else "未添加",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isAdded) colors.accentGreen else colors.secondaryText
+                                        text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
+                                        color = colors.secondaryText,
+                                        fontSize = 15.sp
                                     )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            // 3. 课表小号组件显示模式
-            InsetGroupedSection(title = "课表小组件显示") {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_mode", scrollState)) {
-                    InsetGroupedRow(
-                        title = "小号课表显示模式",
-                        showChevron = false,
-                        showDivider = widgetModeExpanded,
-                        onClick = { widgetModeExpanded = !widgetModeExpanded },
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
-                                    color = colors.secondaryText,
-                                    fontSize = 15.sp
-                                )
-                                Spacer(Modifier.width(2.dp))
-                                Icon(
-                                    Icons.Rounded.UnfoldMore,
-                                    contentDescription = null,
-                                    tint = colors.secondaryText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    )
-                }
-                if (widgetModeExpanded) {
-                    widgetModes.forEachIndexed { idx, label ->
-                        val selected = state.widgetMode == idx
-                        InsetGroupedRow(
-                            title = label,
-                            titleColor = if (selected) colors.accentBlue else colors.primaryText,
-                            showChevron = false,
-                            showDivider = idx < widgetModes.lastIndex,
-                            onClick = {
-                                academicStore.setWidgetMode(idx)
-                                widgetModeExpanded = false
-                            },
-                            trailing = {
-                                if (selected) {
+                                    Spacer(Modifier.width(2.dp))
                                     Icon(
-                                        Icons.Rounded.Check,
+                                        Icons.Rounded.UnfoldMore,
                                         contentDescription = null,
-                                        tint = colors.accentBlue,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = colors.secondaryText,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                         )
                     }
                 }
-            }
 
-            Spacer(Modifier.height(92.dp))
+                Spacer(Modifier.height(92.dp))
+            }
         }
+
+        GlassOptionOverlay(
+            expanded = widgetModeExpanded,
+            anchorInRoot = widgetModeAnchor,
+            rootBounds = rootBounds,
+            backdrop = localBackdrop,
+            options = widgetModes,
+            selectedIndex = state.widgetMode,
+            onSelect = { idx ->
+                academicStore.setWidgetMode(idx)
+                widgetModeExpanded = false
+            },
+            onDismiss = { widgetModeExpanded = false }
+        )
     }
 
     editingKind?.let { kind ->

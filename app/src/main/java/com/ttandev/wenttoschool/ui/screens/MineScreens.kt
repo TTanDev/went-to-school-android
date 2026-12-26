@@ -17,15 +17,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,12 +88,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -136,7 +133,7 @@ import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.IosSwitch
-import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
+import com.ttandev.wenttoschool.ui.theme.GlassOptionOverlay
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.core.StudentGreeting
 import kotlinx.coroutines.CancellationException
@@ -150,6 +147,9 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.WaterDrop
+import com.ttandev.wenttoschool.ui.theme.WtsIcons
 
 @Composable
 fun MineScreen(
@@ -810,8 +810,8 @@ fun DetailedSettingsScreen(
     }
     var showFirstMondayDialog by remember { mutableStateOf(false) }
     var appearanceMenuExpanded by remember { mutableStateOf(false) }
-    var widgetModeMenuExpanded by remember { mutableStateOf(false) }
-    val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
+    var appearanceAnchor by remember { mutableStateOf<Rect?>(null) }
+    var settingsRootBounds by remember { mutableStateOf(Rect.Zero) }
     val localBackdrop = rememberLayerBackdrop()
     val scrollState = rememberScrollState()
 
@@ -834,6 +834,7 @@ fun DetailedSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
+            .onGloballyPositioned { settingsRootBounds = it.boundsInRoot() }
     ) {
         Column(
             modifier = Modifier
@@ -870,7 +871,7 @@ fun DetailedSettingsScreen(
                     Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_timetable", scrollState)) {
                         InsetGroupedRow(
                             title = "教务课程表",
-                            icon = Icons.Rounded.Refresh,
+                            icon = Icons.Rounded.CalendarMonth,
                             iconTint = colors.accentBlue,
                             showChevron = false,
                             trailing = {
@@ -884,8 +885,8 @@ fun DetailedSettingsScreen(
                     Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_balance", scrollState)) {
                         InsetGroupedRow(
                             title = "趣智校园余额",
-                            icon = Icons.Rounded.Shower,
-                            iconTint = colors.accentGreen,
+                            icon = Icons.Rounded.WaterDrop,
+                            iconTint = colors.accentBlue,
                             showChevron = false,
                             trailing = {
                                 IosSwitch(
@@ -898,8 +899,8 @@ fun DetailedSettingsScreen(
                     Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_electricity", scrollState)) {
                         InsetGroupedRow(
                             title = "宿舍电费",
-                            icon = Icons.Rounded.AutoAwesome,
-                            iconTint = colors.accentOrange,
+                            icon = WtsIcons.Bolt,
+                            iconTint = colors.accentBlue,
                             showChevron = false,
                             showDivider = false,
                             trailing = {
@@ -915,7 +916,7 @@ fun DetailedSettingsScreen(
                 }
 
                 InsetGroupedSection(title = "外观与个性化") {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_appearance", scrollState)) {
+                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_appearance", scrollState).onGloballyPositioned { appearanceAnchor = it.boundsInRoot() }) {
                         InsetGroupedRow(
                             title = "外观主题",
                             icon = Icons.Rounded.Contrast,
@@ -933,74 +934,6 @@ fun DetailedSettingsScreen(
                                 }
                             }
                         )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = appearanceMenuExpanded,
-                            enter = scaleIn(
-                                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-                                initialScale = 0.88f,
-                                transformOrigin = TransformOrigin(0.92f, 0f)
-                            ) + fadeIn(tween(150)),
-                            exit = scaleOut(
-                                animationSpec = tween(130),
-                                targetScale = 0.90f,
-                                transformOrigin = TransformOrigin(0.92f, 0f)
-                            ) + fadeOut(tween(110)),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 52.dp, end = 20.dp)
-                        ) {
-                            LiquidGlassBox(
-                                backdrop = localBackdrop,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.width(184.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                                    AppAppearance.entries.forEachIndexed { idx, mode ->
-                                        val selected = state.appearance == mode
-                                        val modeIcon = when (mode) {
-                                            AppAppearance.SYSTEM -> Icons.Rounded.Contrast
-                                            AppAppearance.LIGHT -> Icons.Rounded.LightMode
-                                            AppAppearance.DARK -> Icons.Rounded.DarkMode
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    academicStore.setAppearance(mode)
-                                                    appearanceMenuExpanded = false
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = modeIcon,
-                                                contentDescription = null,
-                                                tint = if (selected) colors.accentBlue else colors.primaryText,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(
-                                                text = mode.label,
-                                                color = if (selected) colors.accentBlue else colors.primaryText,
-                                                fontSize = 15.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (selected) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                        if (idx < AppAppearance.entries.lastIndex) {
-                                            HorizontalDivider(
-                                                color = colors.separator,
-                                                thickness = 0.5.dp,
-                                                modifier = Modifier.padding(horizontal = 14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                     Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_trend", scrollState)) {
                         InsetGroupedRow(
@@ -1017,14 +950,14 @@ fun DetailedSettingsScreen(
                     Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_level_card", scrollState)) {
                         InsetGroupedRow(
                             title = "学生等级卡",
-                            icon = Icons.Rounded.AutoAwesome,
-                            iconTint = colors.accentOrange,
+                            icon = WtsIcons.PersonCard,
+                            iconTint = colors.accentBlue,
                             onClick = onOpenLevelCardSettings
                         )
                     }
                     InsetGroupedRow(
                         title = "小组件",
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = WtsIcons.Grid2x2,
                         iconTint = colors.accentBlue,
                         showDivider = false,
                         onClick = onOpenWidgetSettings
@@ -1070,107 +1003,30 @@ fun DetailedSettingsScreen(
                     }
                 }
 
-                InsetGroupedSection(
-                    title = "桌面小组件",
-                    footer = "长按桌面空白处 → 添加小组件 → 搜索「上了个学」添加今日课表小组件"
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        InsetGroupedRow(
-                            title = "课表小组件显示",
-                            showChevron = false,
-                            showDivider = false,
-                            onClick = { widgetModeMenuExpanded = !widgetModeMenuExpanded },
-                            trailing = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { widgetModeMenuExpanded = !widgetModeMenuExpanded }
-                                ) {
-                                    Text(
-                                        text = widgetModes.getOrElse(state.widgetMode) { "智能切换" },
-                                        color = colors.secondaryText,
-                                        fontSize = 15.sp
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = widgetModeMenuExpanded,
-                            enter = scaleIn(
-                                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-                                initialScale = 0.88f,
-                                transformOrigin = TransformOrigin(0.92f, 0f)
-                            ) + fadeIn(tween(150)),
-                            exit = scaleOut(
-                                animationSpec = tween(130),
-                                targetScale = 0.90f,
-                                transformOrigin = TransformOrigin(0.92f, 0f)
-                            ) + fadeOut(tween(110)),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 52.dp, end = 20.dp)
-                        ) {
-                            LiquidGlassBox(
-                                backdrop = localBackdrop,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.width(184.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                                    widgetModes.forEachIndexed { idx, label ->
-                                        val selected = state.widgetMode == idx
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    academicStore.setWidgetMode(idx)
-                                                    widgetModeMenuExpanded = false
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                color = if (selected) colors.accentBlue else colors.primaryText,
-                                                fontSize = 15.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (selected) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                        if (idx < widgetModes.lastIndex) {
-                                            HorizontalDivider(
-                                                color = colors.separator,
-                                                thickness = 0.5.dp,
-                                                modifier = Modifier.padding(horizontal = 14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(100.dp))
             }
         }
 
-        // 浮窗展开时的透明遮罩：点击空白处收起
-        if (appearanceMenuExpanded || widgetModeMenuExpanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        appearanceMenuExpanded = false
-                        widgetModeMenuExpanded = false
-                    }
-            )
-        }
+        GlassOptionOverlay(
+            expanded = appearanceMenuExpanded,
+            anchorInRoot = appearanceAnchor,
+            rootBounds = settingsRootBounds,
+            backdrop = localBackdrop,
+            options = AppAppearance.entries.map { it.label },
+            selectedIndex = AppAppearance.entries.indexOf(state.appearance),
+            icons = AppAppearance.entries.map { mode ->
+                when (mode) {
+                    AppAppearance.SYSTEM -> Icons.Rounded.Contrast
+                    AppAppearance.LIGHT -> Icons.Rounded.LightMode
+                    AppAppearance.DARK -> Icons.Rounded.DarkMode
+                }
+            },
+            onSelect = { idx ->
+                academicStore.setAppearance(AppAppearance.entries[idx])
+                appearanceMenuExpanded = false
+            },
+            onDismiss = { appearanceMenuExpanded = false }
+        )
     }
 
     if (showFirstMondayDialog && currentMonday != null && autoMonday != null) {
@@ -1494,7 +1350,7 @@ fun VersionScreen(
                     InsetGroupedRow(
                         title = "检查更新",
                         titleColor = colors.accentBlue,
-                        icon = Icons.Rounded.Refresh,
+                        icon = WtsIcons.Sync,
                         iconTint = colors.accentBlue,
                         showChevron = false,
                         showDivider = false,

@@ -1,7 +1,13 @@
 package com.ttandev.wenttoschool.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -32,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +52,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -52,11 +63,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
@@ -65,6 +82,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.AppAppearance
+import kotlin.math.roundToInt
 
 @Immutable
 data class WtsColors(
@@ -532,6 +550,128 @@ fun WtsToast(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 270.dp)
             )
+        }
+    }
+}
+
+/**
+ * 液态玻璃气泡选项浮层（外观主题、课表小组件显示模式共用）。
+ *
+ * 作为页面根 Box 的覆盖层与 `layerBackdrop` 内容同级绘制，避免气泡嵌在自身采样的层里造成自引用崩溃；
+ * 依据触发行在根布局中的坐标定位，靠近底部时自动向上展开。
+ */
+@Composable
+fun GlassOptionOverlay(
+    expanded: Boolean,
+    anchorInRoot: Rect?,
+    rootBounds: Rect,
+    backdrop: Backdrop?,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    icons: List<ImageVector>? = null
+) {
+    val colors = LocalWtsColors.current
+    val density = LocalDensity.current
+    val anchor = anchorInRoot
+
+    if (expanded && anchor != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() }
+        )
+    }
+
+    if (anchor != null) {
+        val bubbleWidthPx = with(density) { 184.dp.roundToPx() }
+        val endGapPx = with(density) { 20.dp.roundToPx() }
+        val gapPx = with(density) { 8.dp.roundToPx() }
+        val belowOffsetPx = with(density) { 52.dp.roundToPx() }
+        val estimatedHeightPx = with(density) { (options.size * 44 + 12).dp.roundToPx() }
+        val containerHeightPx = rootBounds.height.roundToInt()
+        var measuredHeightPx by remember(options.size) { mutableIntStateOf(0) }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = scaleIn(
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeIn(tween(150)),
+            exit = scaleOut(
+                animationSpec = tween(130),
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(0.92f, 0f)
+            ) + fadeOut(tween(110)),
+            modifier = Modifier
+                .offset {
+                    val h = if (measuredHeightPx > 0) measuredHeightPx else estimatedHeightPx
+                    val anchorRight = anchor.right - rootBounds.left
+                    val anchorTop = anchor.top - rootBounds.top
+                    val x = (anchorRight - endGapPx - bubbleWidthPx).toInt()
+                    val belowY = anchorTop + belowOffsetPx
+                    val fitsBelow = belowY + h <= containerHeightPx - gapPx
+                    val y = (if (fitsBelow) belowY else anchorTop - h - gapPx).toInt().coerceAtLeast(gapPx)
+                    IntOffset(x, y)
+                }
+                .onSizeChanged { measuredHeightPx = it.height }
+        ) {
+            LiquidGlassBox(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.width(184.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    options.forEachIndexed { idx, label ->
+                        val selected = idx == selectedIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(idx) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val icon = icons?.getOrNull(idx)
+                            if (icon != null) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (selected) colors.accentBlue else colors.primaryText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = label,
+                                color = if (selected) colors.accentBlue else colors.primaryText,
+                                fontSize = 15.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.accentBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (idx < options.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.separator,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

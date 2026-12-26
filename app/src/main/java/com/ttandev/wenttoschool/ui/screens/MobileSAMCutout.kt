@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,124 +93,32 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // =====================================================================
-// 1. MobileSAM 模型 OSS 按需下载与管理
+// 1. MobileSAM 模型（随包内置，不再从云端下载）
 // =====================================================================
 
-object MobileSAMModelManager {
-    private val DOWNLOAD_URLS = listOf(
-        "https://ttan-wtsa.oss-cn-guangzhou.aliyuncs.com/models/mobilesam-android.zip",
-        "https://github.com/TTanDev/went-to-school-android/releases/download/models-mobilesam/mobilesam-android.zip"
-    )
-    private const val DIR_NAME = "mobilesam"
+object MobileSAMModel {
+    private const val ASSET_DIR = "mobilesam"
     private const val ENCODER_FILE = "mobile_sam_image_encoder.onnx"
     private const val DECODER_FILE = "sam_mask_decoder_single.onnx"
+    private const val LEGACY_DIR = "mobilesam"
 
-    fun modelDir(context: Context): File = File(context.filesDir, DIR_NAME)
-    fun encoderFile(context: Context): File = File(modelDir(context), ENCODER_FILE)
-    fun decoderFile(context: Context): File = File(modelDir(context), DECODER_FILE)
+    fun readEncoder(context: Context): ByteArray =
+        context.assets.open("$ASSET_DIR/$ENCODER_FILE").use { it.readBytes() }
 
-    fun isDownloaded(context: Context): Boolean {
-        val e = encoderFile(context)
-        val d = decoderFile(context)
-        return e.exists() && e.length() > 1_000_000L && d.exists() && d.length() > 1_000_000L
-    }
+    fun readDecoder(context: Context): ByteArray =
+        context.assets.open("$ASSET_DIR/$DECODER_FILE").use { it.readBytes() }
 
-    fun deleteModel(context: Context) {
-        modelDir(context).deleteRecursively()
-    }
-
-    suspend fun downloadAndInstall(
-        context: Context,
-        onProgress: (Float, String) -> Unit
-    ) = withContext(Dispatchers.IO) {
-        withContext(Dispatchers.Main) { onProgress(0f, "正在连接 OSS 下载抠图模型…") }
-        val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(180, TimeUnit.SECONDS)
-            .build()
-
-        val tempZip = File(context.cacheDir, "mobilesam_${System.currentTimeMillis()}.zip")
-        val staging = File(context.filesDir, "${DIR_NAME}_staging_${System.currentTimeMillis()}")
-        try {
-            var lastErr: Throwable? = null
-            var downloadedOk = false
-            for ((idx, url) in DOWNLOAD_URLS.withIndex()) {
-                if (idx > 0) {
-                    withContext(Dispatchers.Main) { onProgress(0f, "正在切换备用线路下载模型…") }
-                }
-                try {
-                    val req = Request.Builder().url(url).build()
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            error("模型下载失败（HTTP ${resp.code}）")
-                        }
-                        val body = resp.body ?: error("模型响应为空")
-                        val total = body.contentLength().takeIf { it > 0L } ?: (35L * 1024L * 1024L)
-                        var downloaded = 0L
-                        val buf = ByteArray(64 * 1024)
-                        body.byteStream().use { input ->
-                            tempZip.outputStream().use { out ->
-                                while (true) {
-                                    val read = input.read(buf)
-                                    if (read <= 0) break
-                                    out.write(buf, 0, read)
-                                    downloaded += read
-                                    val ratio = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) * 0.90f
-                                    val mbDone = downloaded / (1024.0 * 1024.0)
-                                    val mbTotal = total / (1024.0 * 1024.0)
-                                    val text = String.format("正在下载模型 %.1f / %.1f MB", mbDone, mbTotal)
-                                    withContext(Dispatchers.Main) { onProgress(ratio, text) }
-                                }
-                            }
-                        }
-                    }
-                    downloadedOk = true
-                    break
-                } catch (t: Throwable) {
-                    lastErr = t
-                }
+    /** 模型已改为随包内置；升级用户机器上可能还留着旧版从云端拉下来的模型包，启动时清掉 */
+    fun removeLegacyDownloadedModel(context: Context) {
+        context.filesDir.listFiles()?.forEach { file ->
+            if (file.name == LEGACY_DIR || file.name.startsWith("${LEGACY_DIR}_staging_")) {
+                file.deleteRecursively()
             }
-            if (!downloadedOk) throw lastErr ?: IllegalStateException("模型下载失败")
-
-            withContext(Dispatchers.Main) { onProgress(0.94f, "正在解压并校验模型…") }
-            staging.mkdirs()
-            val canonicalStaging = staging.canonicalPath + File.separator
-            ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    val name = entry.name
-                    if (name.isEmpty() || name.contains("..") || name.startsWith("/") || name.startsWith("__MACOSX/")) {
-                        zis.closeEntry()
-                        continue
-                    }
-                    val target = File(staging, name)
-                    if (!target.canonicalPath.startsWith(canonicalStaging)) {
-                        zis.closeEntry()
-                        continue
-                    }
-                    if (entry.isDirectory) {
-                        target.mkdirs()
-                    } else {
-                        target.parentFile?.mkdirs()
-                        target.outputStream().use { out -> zis.copyTo(out) }
-                    }
-                    zis.closeEntry()
-                }
+        }
+        context.cacheDir.listFiles()?.forEach { file ->
+            if (file.name.startsWith("mobilesam_") && file.name.endsWith(".zip")) {
+                file.delete()
             }
-
-            val finalDir = modelDir(context)
-            finalDir.deleteRecursively()
-            if (!staging.renameTo(finalDir)) {
-                staging.copyRecursively(finalDir, overwrite = true)
-                staging.deleteRecursively()
-            }
-            if (!isDownloaded(context)) {
-                error("模型文件不完整，请重试")
-            }
-            withContext(Dispatchers.Main) { onProgress(1f, "模型准备就绪") }
-        } finally {
-            tempZip.delete()
-            staging.deleteRecursively()
         }
     }
 }
@@ -544,8 +454,8 @@ class MobileSAMOnnxEngine(context: Context) : AutoCloseable {
         val opts = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(4)
         }
-        encoderSession = env.createSession(MobileSAMModelManager.encoderFile(context).absolutePath, opts)
-        decoderSession = env.createSession(MobileSAMModelManager.decoderFile(context).absolutePath, opts)
+        encoderSession = env.createSession(MobileSAMModel.readEncoder(context), opts)
+        decoderSession = env.createSession(MobileSAMModel.readDecoder(context), opts)
         encoderInputName = encoderSession.inputNames.firstOrNull() ?: "input_image"
         val info = encoderSession.inputInfo[encoderInputName]?.info as? TensorInfo
         encoderExpectsHwc = (info?.shape?.size == 3)
@@ -719,12 +629,6 @@ class MobileSAMOnnxEngine(context: Context) : AutoCloseable {
 private sealed interface ImportStage {
     data object Loading : ImportStage
     data class Crop(val media: AvatarMediaData) : ImportStage
-    data class DownloadModel(
-        val frames: List<Bitmap>,
-        val delaysMs: List<Int>,
-        val isAnimated: Boolean,
-        val reason: String
-    ) : ImportStage
     data class Cutout(
         val frames: List<Bitmap>,
         val delaysMs: List<Int>,
@@ -810,28 +714,8 @@ fun AvatarImportFlowDialog(
                                     return@launch
                                 }
 
-                                val reason = if (!cur.media.isAlphaCapableFormat) {
-                                    "当前图片格式不支持透明通道，已转为 PNG，需使用 MobileSAM 抠图去除背景底色。"
-                                } else {
-                                    "检测到该 ${cur.media.formatName} 图片不含透明区域，需使用 MobileSAM 抠图去除背景底色。"
-                                }
-
-                                stage = if (MobileSAMModelManager.isDownloaded(context)) {
-                                    ImportStage.Cutout(cropped, cur.media.delaysMs, cur.media.isAnimated)
-                                } else {
-                                    ImportStage.DownloadModel(cropped, cur.media.delaysMs, cur.media.isAnimated, reason)
-                                }
+                                stage = ImportStage.Cutout(cropped, cur.media.delaysMs, cur.media.isAnimated)
                             }
-                        }
-                    )
-                }
-
-                is ImportStage.DownloadModel -> {
-                    ModelDownloadStage(
-                        reason = cur.reason,
-                        onCancel = onCancel,
-                        onDownloaded = {
-                            stage = ImportStage.Cutout(cur.frames, cur.delaysMs, cur.isAnimated)
                         }
                     )
                 }
@@ -1078,111 +962,6 @@ private fun AvatarCropStage(
     }
 }
 
-@Composable
-private fun ModelDownloadStage(
-    reason: String,
-    onCancel: () -> Unit,
-    onDownloaded: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var isDownloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var statusText by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onCancel, enabled = !isDownloading) { Text("取消", color = Color.White) }
-            Spacer(Modifier.weight(1f))
-            Text("下载抠图模型", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(56.dp))
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        Text(
-            text = "需要下载 MobileSAM 抠图模型",
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = "$reason\n\n模型包约 35 MB，仅首次下载，后续离线秒抠。",
-            color = Color.White.copy(alpha = 0.78f),
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 28.dp)
-        )
-        Spacer(Modifier.height(26.dp))
-
-        if (isDownloading) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 36.dp)
-                    .height(6.dp)
-                    .clip(CircleShape),
-                color = Color(0xFF0A84FF)
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(statusText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-        } else {
-            Button(
-                onClick = {
-                    errorText = null
-                    isDownloading = true
-                    scope.launch {
-                        runCatching {
-                            MobileSAMModelManager.downloadAndInstall(context) { p, t ->
-                                progress = p
-                                statusText = t
-                            }
-                        }.onSuccess {
-                            isDownloading = false
-                            onDownloaded()
-                        }.onFailure { err ->
-                            isDownloading = false
-                            errorText = err.message ?: "模型下载失败，请检查网络后重试"
-                        }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 32.dp)
-                    .height(48.dp)
-            ) {
-                Text("从云端下载模型 (~35 MB)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            }
-        }
-
-        if (errorText != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = errorText!!,
-                color = Color(0xFFFF453A),
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 28.dp)
-            )
-        }
-
-        Spacer(Modifier.weight(1.2f))
-    }
-}
 
 @Composable
 private fun MobileSAMCutoutStage(
@@ -1204,6 +983,7 @@ private fun MobileSAMCutoutStage(
     var isBusy by remember { mutableStateOf(true) }
     var statusText by remember { mutableStateOf("正在准备智能抠图…") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var showSkipConfirm by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { engine?.close() }
@@ -1257,6 +1037,21 @@ private fun MobileSAMCutoutStage(
         val smart = listOf(SamPoint(0.5f, 0.5f, true))
         points = smart
         rerunDecode(smart, loadingLabel = "正在智能抠图…")
+    }
+
+    // 跳过抠图：直接使用裁选后的原图（动图则重新合成 GIF）
+    fun applyWithoutCutout() {
+        isBusy = true
+        statusText = if (isAnimated) "正在合成 GIF…" else "正在应用…"
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                if (isAnimated) AvatarMediaCodec.encodeTransparentGif(frames, delaysMs)
+                else AvatarMediaCodec.encodePng(frames.first())
+            }
+            isBusy = false
+            statusText = ""
+            onComplete(bytes)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1452,10 +1247,19 @@ private fun MobileSAMCutoutStage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val actionsDisabled = isBusy || firstEncoded == null
+                    val secondaryBgAlpha = if (isBusy) 0.07f else 0.16f
+                    val secondaryTextAlpha = if (isBusy) 0.5f else 1f
                     Button(
-                        enabled = !isBusy && firstEncoded != null,
+                        enabled = !actionsDisabled,
                         onClick = { runSmartCutout() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0A84FF),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF0A84FF).copy(alpha = 0.45f),
+                            disabledContentColor = Color.White.copy(alpha = 0.6f)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
@@ -1464,6 +1268,24 @@ private fun MobileSAMCutoutStage(
                         Text(
                             text = if (previewBitmap == null) "智能抠图" else "重新智能抠图",
                             fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .height(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = secondaryBgAlpha))
+                            .clickable(enabled = !isBusy) { showSkipConfirm = true }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "跳过",
+                            color = Color.White.copy(alpha = secondaryTextAlpha),
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -1473,14 +1295,14 @@ private fun MobileSAMCutoutStage(
                             modifier = Modifier
                                 .height(46.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
+                                .background(Color.White.copy(alpha = secondaryBgAlpha))
                                 .clickable(enabled = !isBusy) { isFineTuneMode = true }
                                 .padding(horizontal = 18.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "精细调整",
-                                color = Color.White,
+                                color = Color.White.copy(alpha = secondaryTextAlpha),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1540,6 +1362,30 @@ private fun MobileSAMCutoutStage(
                 }
             }
         }
+    }
+
+
+    if (showSkipConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSkipConfirm = false },
+            title = { Text("跳过抠图") },
+            text = { Text("跳过抠图直接应用的效果会很差，是否确认跳过") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSkipConfirm = false
+                        applyWithoutCutout()
+                    }
+                ) {
+                    Text("确认跳过", color = Color(0xFFFF9500))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSkipConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 

@@ -21,8 +21,12 @@ android {
     applicationId = "com.ttandev.wenttoschool"
     minSdk = 29
     targetSdk = 36
-    versionCode = 15
-    versionName = "1.6.2"
+    versionCode = 16
+    versionName = "1.6.3"
+    // 真实手机只有 ARM64，去掉 32 位与 x86 原生库可大幅缩小 APK
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   signingConfigs {
@@ -60,6 +64,13 @@ android {
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+    // 压缩 APK 内的 dex 与原生库（安装时由系统解压），显著缩小下载体积
+    dex {
+      useLegacyPackaging = true
+    }
+    jniLibs {
+      useLegacyPackaging = true
     }
   }
 }

@@ -1,5 +1,17 @@
 # Changelog (Developer)
 
+## v1.6.3 (versionCode 16) - 2026-12-26
+- **节日提醒（8 个节日）**: 新增 `ui/screens/GreetingPrompt.kt`（`Festival` 枚举 + `FestivalCalendar` 2024–2060 日期表 + `GreetingPromptStore` 统一状态机 + `GreetingCardDialog` 通用弹窗）。日期表与 iOS 同源：春节/元宵/端午/中秋取自系统中国历且闰月不计入，清明/冬至按太阳视黄经 15°/270° 的交节时刻落在北京时间哪一天，已用高精度星历逐年复核。节日无需登录、按「节日 + 自然年」弹出即记已读；生日祝福逻辑原样保留（学号 + 自然年、关闭时记已读、2/29 补 2/28）；同一天同时命中时生日优先，关闭后再判定一次。节日卡按 9:16 全幅 312×555，文案一句一行并保留「— 上了个学 App」落款；8 张底图压缩为 JPEG（935×1665，合计约 3 MB）。
+- **抠图模型随包内置**: MobileSAM ONNX 模型（`mobile_sam_image_encoder.onnx` / `sam_mask_decoder_single.onnx`，约 43 MB）内置于 `app/src/main/assets/mobilesam/`，`MobileSAMOnnxEngine` 改为从 assets 读入字节创建 `OrtSession`；移除 OSS + GitHub 下载流程与下载阶段视图，设置页「清除本地抠图模型」入口一并移除；`MobileSAMModel.removeLegacyDownloadedModel()` 在 App 启动时清理旧版从云端拉取的 `filesDir/mobilesam`、staging 目录与缓存 zip。
+- **抠图模型 int8 量化**: 使用 `onnxruntime.quantization.quantize_dynamic` 对两个 ONNX 做 MatMul/Gemm 权重的动态 int8 量化（per-channel, QUInt8），模型合计 42.6 MB -> 18.3 MB，APK 140 MB -> 117 MB；与 fp32 对比编码器 embeddings 余弦相似度 0.9992、掩码 IoU 0.995~0.9995。仅量化 Conv 误差过大（IoU 0.57~0.85），已排除。
+- **图标与 iOS 对齐**: 新增 `ui/theme/WtsIcons.kt`（`Bolt` / `Grid2x2` / `PersonCard` / `Sync` / `Parcel` / `Split2x1`，矢量路径对齐 SF Symbols 语义），详细设置页、搜索索引与小组件设置不再共用 `AutoAwesome` / `Refresh` / `Shower`：宿舍电费 -> `Bolt`、学生等级卡 -> `PersonCard`、小组件 -> `Grid2x2`、拼多多取件 -> `Parcel`、检查更新 -> `Sync`、教务课程表 -> `CalendarMonth`、趣智校园余额 -> `WaterDrop`、洗刷刷·多功能 -> `Split2x1`，配色统一为蓝色强调色。
+
+- **安装包瘦身**: `app/build.gradle.kts` 仅保留 `arm64-v8a`（去掉 armeabi-v7a / x86 / x86_64），并开启 `packaging.dex.useLegacyPackaging` + `packaging.jniLibs.useLegacyPackaging` 压缩 APK 内 dex 与 so（安装时由系统解压）；9 张节日/生日底图与 2 张学生头像转为 WebP（4.7 MB → 0.73 MB）。APK 77 MB → 约 30 MB。
+- **抠图页修复与细节**: 「跳过」按钮改为直接用颜色透明度表达禁用/加载态（修复完成抠图后按钮底色消失）；主按钮增加 `contentPadding` 并限制单行，修复三按钮并排时「重新智能抠图」换行。
+- **详细设置与小组件显示模式**: 删除详细设置页底部残留的「桌面小组件 · 课表小组件显示」展开菜单（点击闪退）；新增共用液态玻璃气泡选项组件 `GlassOptionOverlay`（`ui/theme/Theme.kt`），小组件页底部「小号课表显示模式」与详细设置页「外观主题」均改用该气泡菜单，点击空白处收起。气泡作为页面根层级覆盖层绘制（与 `layerBackdrop` 内容同级，避免嵌在自身采样的层内引发自引用闪退），按触发行根坐标定位，靠近底部时自动向上展开。
+- **版本提号**: `versionCode 16` / `versionName 1.6.3`。
+- **抠图页支持跳过**: 裁选后在「智能抠图」右侧新增「跳过」按钮，Material3 `AlertDialog` 二次确认，确认后直接应用裁选原图（PNG / 透明 GIF）；模型加载或处理中底部按钮 `alpha 0.45` 变暗。移除节日弹窗临时测试入口。
+
 ## v1.6.2 (versionCode 15) - 2026-12-23
 - **3D Student Level Card & Custom Avatar Cutout**:
   - Added JWXT `STU_BaseInfoAction.do?hidOption=InitData&menucode_current=` GBK/XML parser for `<bdtime>`, `<xb>`, and `<csrq>`.

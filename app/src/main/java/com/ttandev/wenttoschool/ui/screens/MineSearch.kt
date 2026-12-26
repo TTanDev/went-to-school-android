@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -51,6 +50,8 @@ import com.ttandev.wenttoschool.ui.theme.WtsColors
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.WaterDrop
+import com.ttandev.wenttoschool.ui.theme.WtsIcons
 
 /**
  * 「我的」页全局设置搜索索引项。
@@ -292,7 +293,7 @@ object MineSearchIndex {
             keywords = listOf("静默刷新", "自动刷新", "课表", "同步"),
             route = listOf(AppRoute.DETAILED_SETTINGS),
             anchor = "set_silent_timetable",
-            icon = Icons.Rounded.Refresh,
+            icon = Icons.Rounded.CalendarMonth,
             iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
@@ -302,8 +303,8 @@ object MineSearchIndex {
             keywords = listOf("静默刷新", "自动刷新", "余额", "趣智", "洗刷刷"),
             route = listOf(AppRoute.DETAILED_SETTINGS),
             anchor = "set_silent_balance",
-            icon = Icons.Rounded.Shower,
-            iconTint = { it.accentGreen }
+            icon = Icons.Rounded.WaterDrop,
+            iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
             id = "set_silent_electricity",
@@ -312,8 +313,8 @@ object MineSearchIndex {
             keywords = listOf("静默刷新", "自动刷新", "电费", "宿舍"),
             route = listOf(AppRoute.DETAILED_SETTINGS),
             anchor = "set_silent_electricity",
-            icon = Icons.Rounded.AutoAwesome,
-            iconTint = { it.accentOrange }
+            icon = WtsIcons.Bolt,
+            iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
             id = "set_appearance",
@@ -341,8 +342,8 @@ object MineSearchIndex {
             keywords = listOf("等级卡", "会员卡", "3D卡片", "白银", "浅金", "深金", "Lv1", "Lv2", "Lv3"),
             route = listOf(AppRoute.DETAILED_SETTINGS, AppRoute.STUDENT_LEVEL_CARD_SETTINGS),
             anchor = null,
-            icon = Icons.Rounded.AutoAwesome,
-            iconTint = { it.accentOrange }
+            icon = WtsIcons.PersonCard,
+            iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
             id = "card_toggle",
@@ -379,7 +380,7 @@ object MineSearchIndex {
             keywords = listOf("桌面", "小组件", "插件", "挂件", "背景", "自定义背景", "文字颜色"),
             route = listOf(AppRoute.DETAILED_SETTINGS, AppRoute.WIDGET_SETTINGS),
             anchor = null,
-            icon = Icons.Rounded.AutoAwesome,
+            icon = WtsIcons.Grid2x2,
             iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
@@ -409,8 +410,8 @@ object MineSearchIndex {
             keywords = listOf("电费小组件", "电量", "自定义背景"),
             route = listOf(AppRoute.DETAILED_SETTINGS, AppRoute.WIDGET_SETTINGS),
             anchor = "widget_electricity",
-            icon = Icons.Rounded.AutoAwesome,
-            iconTint = { it.accentOrange }
+            icon = WtsIcons.Bolt,
+            iconTint = { it.accentBlue }
         ),
         MineSearchEntry(
             id = "widget_shower_small",
@@ -429,7 +430,7 @@ object MineSearchIndex {
             keywords = listOf("洗刷刷", "多功能", "账单", "余额", "小组件", "自定义背景"),
             route = listOf(AppRoute.DETAILED_SETTINGS, AppRoute.WIDGET_SETTINGS),
             anchor = "widget_shower_medium",
-            icon = Icons.Rounded.Shower,
+            icon = WtsIcons.Split2x1,
             iconTint = { it.accentGreen }
         ),
         MineSearchEntry(
@@ -439,7 +440,7 @@ object MineSearchIndex {
             keywords = listOf("拼多多", "身份码", "快递", "取件码", "小组件", "自定义背景"),
             route = listOf(AppRoute.DETAILED_SETTINGS, AppRoute.WIDGET_SETTINGS),
             anchor = "widget_pdd_parcel",
-            icon = Icons.Rounded.AutoAwesome,
+            icon = WtsIcons.Parcel,
             iconTint = { it.accentRed }
         ),
         MineSearchEntry(
@@ -551,7 +552,7 @@ object MineSearchIndex {
             keywords = listOf("更新", "新版本", "升级", "下载", "apk"),
             route = listOf(AppRoute.VERSION),
             anchor = "about_check_update",
-            icon = Icons.Rounded.Refresh,
+            icon = WtsIcons.Sync,
             iconTint = { it.accentBlue }
         )
     )

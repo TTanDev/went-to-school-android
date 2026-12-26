@@ -79,8 +79,10 @@ import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.screens.AccountManagementScreen
 import com.ttandev.wenttoschool.ui.screens.ActiveShowerScreen
-import com.ttandev.wenttoschool.ui.screens.BirthdayGreetingDialog
-import com.ttandev.wenttoschool.ui.screens.BirthdayGreetingStore
+import com.ttandev.wenttoschool.ui.screens.GreetingCardDialog
+import com.ttandev.wenttoschool.ui.screens.GreetingPrompt
+import com.ttandev.wenttoschool.ui.screens.GreetingPromptStore
+import com.ttandev.wenttoschool.ui.screens.MobileSAMModel
 import com.ttandev.wenttoschool.ui.screens.ContactUsScreen
 import com.ttandev.wenttoschool.ui.screens.DetailedSettingsScreen
 import com.ttandev.wenttoschool.ui.screens.StudentLevelCardSettingsScreen
@@ -169,10 +171,8 @@ fun MainApp(
     var ecardInitialMode by remember { mutableStateOf<EcardQueryMode?>(null) }
     var appToast by remember { mutableStateOf<String?>(null) }
     var showWidgetGuide by remember { mutableStateOf(false) }
-    var showBirthdayDialog by remember { mutableStateOf(false) }
-    var birthdaySalutation by remember { mutableStateOf("同学") }
-    var birthdayStudentNo by remember { mutableStateOf<String?>(null) }
-    var birthdayIsPreview by remember { mutableStateOf(false) }
+    var greetingPrompt by remember { mutableStateOf<GreetingPrompt?>(null) }
+    var greetingBirthdayStudentNo by remember { mutableStateOf<String?>(null) }
     var selectedReleaseItem by remember { mutableStateOf<ReleaseHistoryItem?>(null) }
     var launchSessionToken by remember { mutableStateOf(UUID.randomUUID().toString()) }
     val backStack = remember { mutableStateListOf<AppRoute>() }
@@ -203,22 +203,30 @@ fun MainApp(
         }
     }
 
-    fun checkBirthdayIfNeeded() {
-        if (showBirthdayDialog) return
+    /** 生日祝福与节日提醒共用一个判定入口；节日不依赖学籍，未登录也要判定 */
+    fun checkGreetingIfNeeded() {
+        if (greetingPrompt != null) return
         if (backStack.lastOrNull() == AppRoute.ACTIVE_SHOWER) return
-        val tt = academicState.timetable ?: return
-        if (BirthdayGreetingStore.shouldShow(context, tt.studentNo, tt.birthday)) {
-            birthdayStudentNo = tt.studentNo
-            birthdayIsPreview = false
-            birthdaySalutation = StudentGreeting.extractSalutation(tt.studentName)
-            showBirthdayDialog = true
+        val tt = academicState.timetable
+        if (tt != null) {
+            val birthday = GreetingPromptStore.birthdayPromptIfNeeded(context, tt.studentNo, tt.studentName, tt.birthday)
+            if (birthday != null) {
+                greetingBirthdayStudentNo = tt.studentNo
+                greetingPrompt = birthday
+                return
+            }
+        }
+        val festival = GreetingPromptStore.festivalPromptIfNeeded(context)
+        if (festival != null) {
+            greetingBirthdayStudentNo = null
+            greetingPrompt = festival
         }
     }
 
     LaunchedEffect(academicState.timetable?.updatedAtMillis) {
         if (academicState.timetable != null) {
             delay(650L)
-            checkBirthdayIfNeeded()
+            checkGreetingIfNeeded()
         }
     }
 
@@ -321,7 +329,7 @@ fun MainApp(
                     WidgetStyleStore.markGuideEligibleIfNeeded(context, launchSessionToken)
                 }
                 checkWidgetGuideIfNeeded()
-                checkBirthdayIfNeeded()
+                checkGreetingIfNeeded()
                 scope.launch { GitHubUpdater.checkSilentlyIfNeeded(context) }
                 scope.launch { silentRefresh.runIfNeeded() }
                 scope.launch { showerStore.probeKickIfLoggedIn() }
@@ -370,6 +378,11 @@ fun MainApp(
             delay(2500)
             appToast = null
         }
+    }
+
+    // 抠图模型已改为随包内置：启动时清掉旧版从云端拉下来的模型包
+    LaunchedEffect(Unit) {
+        MobileSAMModel.removeLegacyDownloadedModel(context)
     }
 
     WentToSchoolTheme(appearance = academicState.appearance) {
@@ -809,14 +822,19 @@ fun MainApp(
             )
         }
 
-        if (showBirthdayDialog) {
-            BirthdayGreetingDialog(
-                salutation = birthdaySalutation,
+        greetingPrompt?.let { prompt ->
+            GreetingCardDialog(
+                prompt = prompt,
                 onDismiss = {
-                    if (!birthdayIsPreview) {
-                        birthdayStudentNo?.let { BirthdayGreetingStore.markSeen(context, it) }
+                    if (!prompt.isPreview) {
+                        greetingBirthdayStudentNo?.let { GreetingPromptStore.markBirthdaySeen(context, it) }
                     }
-                    showBirthdayDialog = false
+                    greetingPrompt = null
+                    // 同一天还命中另一个提醒时（生日 + 节日），关闭后再判定一次
+                    scope.launch {
+                        delay(650)
+                        checkGreetingIfNeeded()
+                    }
                 }
             )
         }
