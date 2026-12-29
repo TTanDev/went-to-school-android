@@ -30,16 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +59,18 @@ import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiProgressBar
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiTextField
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -172,20 +174,20 @@ fun EcardLoginScreen(
 
             if (!publicMode) {
                 Text("广西制造工程职业技术学院 · 缴费一卡通", color = colors.secondaryText, fontSize = 14.sp)
-                OutlinedTextField(
+                MochiTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("学号") },
+                    placeholder = "学号",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
+                    MochiTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("一卡通密码") },
+                        placeholder = "一卡通密码",
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        secure = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
@@ -203,10 +205,10 @@ fun EcardLoginScreen(
                         )
                     }
                 }
-                OutlinedTextField(
+                MochiTextField(
                     value = roomNo,
                     onValueChange = { roomNo = it },
-                    label = { Text("宿舍号（如 1-101，可登录后再填）") },
+                    placeholder = "宿舍号（如 1-101，可登录后再填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -217,15 +219,17 @@ fun EcardLoginScreen(
                     password != ecardStore.savedPassword() ||
                     roomNo.trim() != ecardState.roomNo
                 if (ecardState.isLoggedIn && !credentialsChanged) {
-                    OutlinedButton(
+                    MochiButton(
                         onClick = { showLogoutDialog = true },
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        style = MochiButtonStyle.Outlined,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Outlined)
+                            .copy(content = colors.accentRed),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("退出缴费一卡通系统", color = colors.accentRed, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    Button(
+                    MochiButton(
                         onClick = {
                             focusManager.clearFocus()
                             keyboardController?.hide()
@@ -262,9 +266,10 @@ fun EcardLoginScreen(
                             }
                         },
                         enabled = !loading && username.isNotBlank() && password.isNotBlank(),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentOrange, contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        style = MochiButtonStyle.Filled,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                            .copy(container = colors.accentOrange, content = Color.White),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("登录缴费一卡通系统", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -288,7 +293,7 @@ fun EcardLoginScreen(
                             }
                         },
                         trailing = if (ecardState.isLoading) {
-                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                            { MochiActivityIndicator(size = 18.dp, color = colors.accentOrange) }
                         } else null
                     )
                     endpointMessage?.let {
@@ -303,10 +308,10 @@ fun EcardLoginScreen(
 
                 InsetGroupedSection(title = "宿舍信息") {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        OutlinedTextField(
+                        MochiTextField(
                             value = roomNo,
                             onValueChange = { roomNo = it },
-                            label = { Text("宿舍号（如 1-101）") },
+                            placeholder = "宿舍号（如 1-101）",
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -317,15 +322,16 @@ fun EcardLoginScreen(
                     Text(it, color = colors.accentRed, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
                 }
 
-                Button(
+                MochiButton(
                     onClick = { scope.launch { ecardStore.updateRoomAndQuery(roomNo) } },
                     enabled = !ecardState.isLoading && !coolingDown && roomNo.isNotBlank(),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentOrange, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    style = MochiButtonStyle.Filled,
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                        .copy(container = colors.accentOrange, content = Color.White),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (ecardState.isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                        MochiActivityIndicator(size = 20.dp, color = Color.White)
                     } else {
                         Text(
                             text = if (coolingDown) "查询人数过多，请稍后再试" else "查询电量",
@@ -344,22 +350,26 @@ fun EcardLoginScreen(
     }
 
     if (showLogoutDialog) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showLogoutDialog = false },
-            title = { Text("退出缴费一卡通", fontWeight = FontWeight.Bold) },
-            text = { Text("会同时清除本机保存的一卡通账号密码及宿舍电量缓存", fontSize = 13.sp) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLogoutDialog = false
-                    ecardStore.logout()
-                    username = ""
-                    password = ""
-                    roomNo = ""
-                }) { Text("退出", color = colors.accentRed) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) { Text("取消") }
-            }
+            title = "退出缴费一卡通",
+            message = "会同时清除本机保存的一卡通账号密码及宿舍电量缓存",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "退出",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showLogoutDialog = false
+                        ecardStore.logout()
+                        username = ""
+                        password = ""
+                        roomNo = ""
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
         )
     }
 }
@@ -398,34 +408,13 @@ private fun ResultSection(ecardState: EcardUiState) {
 
 @Composable
 private fun QueryModeTabs(selected: EcardQueryMode, onSelect: (EcardQueryMode) -> Unit) {
-    val colors = LocalWtsColors.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.cardBackground,
+    val modes = remember { listOf(EcardQueryMode.LOGIN, EcardQueryMode.PUBLIC) }
+    MochiSegmentedControl(
+        selectedIndex = modes.indexOf(selected).coerceAtLeast(0),
+        onSelect = { onSelect(modes[it]) },
+        items = persistentListOf("登录查询", "免登录"),
         modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.padding(3.dp)) {
-            listOf(EcardQueryMode.LOGIN to "登录查询", EcardQueryMode.PUBLIC to "免登录").forEach { (mode, label) ->
-                val active = selected == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) colors.accentOrange else Color.Transparent)
-                        .clickable { onSelect(mode) }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) Color.White else colors.primaryText,
-                        fontSize = 15.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -441,8 +430,9 @@ fun EcardResetPasswordWebScreen(onBack: () -> Unit) {
     ) {
         IosGlassTopBar(title = "重置一卡通密码", onBack = onBack)
         if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
+            MochiProgressBar(
+                progress = progress / 100f,
+                color = colors.accentOrange,
                 modifier = Modifier.fillMaxWidth()
             )
         }

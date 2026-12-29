@@ -35,18 +35,8 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,9 +80,27 @@ import com.ttandev.wenttoschool.ui.theme.GlassPillBadge
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogTextField
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiRefreshIndicator
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text as MochiText
+import ui.feice.mochi.basic.mochiRefreshHold
+import ui.feice.mochi.basic.rememberMochiRefreshState
+import ui.feice.mochi.effect.overscroll.rememberMochiOverscrollEffect
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LifeScreen(
     academicState: AcademicUiState,
@@ -115,7 +123,8 @@ fun LifeScreen(
     scrollToElectricityTrigger: Int = 0,
     consumedScrollToElectricityTrigger: Int = 0,
     onMarkScrollToElectricityConsumed: (Int) -> Unit = {},
-    bottomBarPadding: PaddingValues
+    bottomBarPadding: PaddingValues,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val scrollState = rememberScrollState()
@@ -124,6 +133,22 @@ fun LifeScreen(
     var electricitySectionY by remember { mutableIntStateOf(0) }
     var showRoomDialog by remember { mutableStateOf(false) }
     var roomDraft by remember { mutableStateOf("") }
+    var showerRefreshToastPending by remember { mutableStateOf(false) }
+    var ecardRefreshToastPending by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showerState.isRefreshing) {
+        if (!showerState.isRefreshing && showerRefreshToastPending) {
+            showerRefreshToastPending = false
+            onShowToast("趣智校园余额已刷新")
+        }
+    }
+
+    LaunchedEffect(ecardState.isLoading) {
+        if (!ecardState.isLoading && ecardRefreshToastPending) {
+            ecardRefreshToastPending = false
+            onShowToast("宿舍电费已刷新")
+        }
+    }
 
     LaunchedEffect(scrollToElectricityTrigger) {
         if (scrollToElectricityTrigger > consumedScrollToElectricityTrigger) {
@@ -157,20 +182,22 @@ fun LifeScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isPullRefreshing,
+    val overscroll = rememberMochiOverscrollEffect()
+    val refreshState = rememberMochiRefreshState(
+        overscroll = overscroll,
         onRefresh = {
             if (!isPullRefreshing) {
                 isPullRefreshing = true
-                scope.launch {
-                    try {
-                        onRefreshAll()
-                    } finally {
-                        isPullRefreshing = false
-                    }
+                try {
+                    onRefreshAll()
+                    onShowToast("已刷新")
+                } finally {
+                    isPullRefreshing = false
                 }
             }
-        },
+        }
+    )
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
@@ -178,16 +205,16 @@ fun LifeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                .mochiRefreshHold(refreshState)
+                .verticalScroll(state = scrollState, overscrollEffect = overscroll)
                 .padding(horizontal = 16.dp)
                 .padding(top = 18.dp, bottom = bottomBarPadding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-        Text(
+        MochiText(
             text = "生活",
             color = colors.primaryText,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold
+            style = MochiTheme.textStyles.largeTitle
         )
 
         // 正在用水实时卡片
@@ -199,12 +226,11 @@ fun LifeScreen(
                     delay(1000)
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(24.dp),
+            MochiSurface(
+                shape = MochiRoundedRectangle(24.dp),
                 color = colors.accentBlue,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenActiveShower)
+                onClick = onOpenActiveShower,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -221,15 +247,18 @@ fun LifeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Button(
+                    MochiButton(
                         onClick = onStopShower,
                         enabled = !showerState.isStopping,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = colors.accentRed),
-                        shape = CircleShape
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                            .copy(container = Color.White, content = colors.accentRed)
                     ) {
-                        Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.StopCircle, contentDescription = null, tint = colors.accentRed, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (showerState.isStopping) "关闭中…" else "结束用水", fontWeight = FontWeight.SemiBold)
+                        MochiText(
+                            text = if (showerState.isStopping) "关闭中…" else "结束用水",
+                            style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold)
+                        )
                     }
                 }
             }
@@ -269,17 +298,20 @@ fun LifeScreen(
                         color = colors.secondaryText,
                         fontSize = 13.sp
                     )
-                    Button(
+                    MochiButton(
                         onClick = onOpenQuzhiLogin,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F6AF2)),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                            .copy(container = Color(0xFF1F6AF2), content = Color.White),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("登录趣智校园", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        MochiText("登录趣智校园", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold))
                     }
                 } else {
                     Column(
-                        modifier = Modifier.clickable { onRefreshShower() },
+                        modifier = Modifier.clickable {
+                            showerRefreshToastPending = true
+                            onRefreshShower()
+                        },
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
@@ -299,42 +331,38 @@ fun LifeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Button(
+                        MochiButton(
                             onClick = onOpenDevices,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1F6AF2),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(vertical = 12.dp),
+                            style = MochiButtonStyle.Filled,
+                            colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                .copy(container = Color(0xFF1F6AF2), content = Color.White),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("使用设备", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            MochiText("使用设备", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold))
                         }
 
-                        Surface(
+                        MochiButton(
                             onClick = onOpenBills,
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.accentBlue.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            style = MochiButtonStyle.Tonal,
+                            colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                                container = colors.accentBlue.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                content = Color(0xFF1F6AF2)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = Color(0xFF1F6AF2), modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("消费账单", color = Color(0xFF1F6AF2), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                            Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = Color(0xFF1F6AF2), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            MochiText("消费账单", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold))
                         }
                     }
 
                     if (showerState.showSpendingTrend) {
                         var spendingTrendExpanded by remember { mutableStateOf(false) }
-                        HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                        MochiHorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -394,52 +422,49 @@ fun LifeScreen(
                             ecardState.isLoggedIn -> "宿舍 ${ecardState.roomNo}"
                             else -> "直连学校缴费一卡通，随时查看宿舍剩余电量"
                         }
-                        Text(sub, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
+                        Text(sub, color = colors.secondaryText, fontSize = 13.sp, maxLines = 2)
                     }
                     if (electricityActive) {
-                        Surface(
+                        MochiIconButton(
                             onClick = {
-                                if (!ecardState.isLoading) {
-                                    if (ecardState.roomNo.isEmpty()) {
-                                        roomDraft = ""
-                                        showRoomDialog = true
-                                    } else {
-                                        onRefreshEcard()
-                                    }
+                                if (ecardState.roomNo.isEmpty()) {
+                                    roomDraft = ""
+                                    showRoomDialog = true
+                                } else {
+                                    ecardRefreshToastPending = true
+                                    onRefreshEcard()
                                 }
                             },
-                            shape = CircleShape,
-                            color = colors.accentOrange.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                            modifier = Modifier.size(34.dp)
+                            enabled = !ecardState.isLoading,
+                            style = MochiButtonStyle.Tonal,
+                            colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                                container = colors.accentOrange.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                content = colors.accentOrange
+                            ),
+                            size = 36.dp
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                if (ecardState.isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = colors.accentOrange
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Rounded.Refresh,
-                                        contentDescription = "刷新电量",
-                                        tint = colors.accentOrange,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            if (ecardState.isLoading) {
+                                MochiActivityIndicator(size = 16.dp, color = colors.accentOrange)
+                            } else {
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = "刷新电量",
+                                    tint = colors.accentOrange,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
 
                 if (!electricityActive) {
-                    Button(
+                    MochiButton(
                         onClick = onOpenEcardLogin,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentOrange, contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                            .copy(container = colors.accentOrange, content = Color.White),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("登录缴费一卡通系统", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        MochiText("登录缴费一卡通系统", style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold))
                     }
                 } else {
                     val updatedLabel = remember(ecardState.reading?.updatedAtMillis) {
@@ -486,7 +511,7 @@ fun LifeScreen(
                     }
                     if (roomHistory.isNotEmpty()) {
                         var ecardTrendExpanded by remember { mutableStateOf(false) }
-                        HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                        MochiHorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -533,38 +558,44 @@ fun LifeScreen(
             )
         }
         }
+        MochiRefreshIndicator(
+            state = refreshState,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     if (showRoomDialog) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showRoomDialog = false },
-            title = { Text("设置宿舍号", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
-                    OutlinedTextField(
-                        value = roomDraft,
-                        onValueChange = { roomDraft = it },
-                        placeholder = { Text("如 1-101") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val r = roomDraft.trim()
-                        showRoomDialog = false
-                        if (r.isNotEmpty()) onUpdateEcardRoom(r)
-                    },
+            title = "设置宿舍号",
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "查询",
+                    role = MochiDialogActionRole.Primary,
                     enabled = roomDraft.isNotBlank()
-                ) { Text("查询") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRoomDialog = false }) { Text("取消") }
+                ) {
+                    val r = roomDraft.trim()
+                    showRoomDialog = false
+                    if (r.isNotEmpty()) onUpdateEcardRoom(r)
+                },
+                MochiDialogAction("取消", MochiDialogActionRole.Cancel)
+            )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MochiText(
+                    text = "请输入宿舍楼栋与房间号，例如 1-101",
+                    style = MochiTheme.textStyles.footnote,
+                    color = MochiTheme.colorScheme.onSurfaceVariant
+                )
+                MochiDialogTextField(
+                    value = roomDraft,
+                    onValueChange = { roomDraft = it },
+                    placeholder = "如 1-101",
+                    autoFocus = false
+                )
             }
-        )
+        }
     }
 }
 

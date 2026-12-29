@@ -30,16 +30,8 @@ import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,14 +55,27 @@ import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.shape.MochiRoundedRectangle
 
 @Composable
 fun ShowerDevicesScreen(
     store: ShowerStore,
     state: ShowerUiState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val scope = rememberCoroutineScope()
@@ -79,6 +85,7 @@ fun ShowerDevicesScreen(
     var macInput by remember { mutableStateOf("") }
     var lookupError by remember { mutableStateOf<String?>(null) }
     var selectedDevice by remember { mutableStateOf<com.ttandev.wenttoschool.shower.DeviceInfo?>(null) }
+    var userRequestedScan by remember { mutableStateOf(false) }
 
     val blePermissions = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -92,6 +99,12 @@ fun ShowerDevicesScreen(
     ) { granted ->
         if (granted.values.all { it }) {
             store.ble.startScan()
+            if (userRequestedScan) {
+                userRequestedScan = false
+                onShowToast("已重新扫描附近设备")
+            }
+        } else {
+            userRequestedScan = false
         }
     }
 
@@ -114,7 +127,13 @@ fun ShowerDevicesScreen(
                 LiquidGlassPill(onClick = { showAddMacDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.QrCodeScanner, contentDescription = "添加设备", tint = colors.primaryText, modifier = Modifier.size(20.dp))
                 }
-                LiquidGlassPill(onClick = { permissionLauncher.launch(blePermissions) }, modifier = Modifier.size(40.dp)) {
+                LiquidGlassPill(
+                    onClick = {
+                        userRequestedScan = true
+                        permissionLauncher.launch(blePermissions)
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "重新扫描", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                 }
             }
@@ -147,7 +166,13 @@ fun ShowerDevicesScreen(
                                         fontSize = 12.sp
                                     )
                                 }
-                                IconButton(onClick = { store.removeFavorite(device) }) {
+                                MochiIconButton(
+                                    onClick = { store.removeFavorite(device) },
+                                    style = MochiButtonStyle.Text,
+                                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Text)
+                                        .copy(content = colors.secondaryText),
+                                    size = 40.dp
+                                ) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "取消收藏", tint = colors.secondaryText)
                                 }
                             }
@@ -164,16 +189,16 @@ fun ShowerDevicesScreen(
                     Text("附近设备", color = colors.secondaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
                     if (isScanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        MochiActivityIndicator(size = 14.dp, color = colors.accentBlue)
                     }
                 }
             }
 
             if (discovered.isEmpty()) {
                 item {
-                    Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                    MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(28.dp),
+                            modifier = Modifier.fillMaxWidth().padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, tint = colors.accentBlue, modifier = Modifier.size(36.dp))
@@ -201,8 +226,8 @@ fun ShowerDevicesScreen(
 
                     val isFav = resolved != null && state.favoriteDevices.any { it.connectMac == resolved.connectMac }
 
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
+                    MochiSurface(
+                        shape = MochiRoundedRectangle(20.dp),
                         color = colors.cardBackground,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -219,7 +244,7 @@ fun ShowerDevicesScreen(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Shower, contentDescription = null, tint = colors.accentBlue)
@@ -246,102 +271,110 @@ fun ShowerDevicesScreen(
     }
 
     if (showAddMacDialog) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showAddMacDialog = false },
-            title = { Text("通过 MAC / 二维码添加设备") },
-            text = {
-                OutlinedTextField(
-                    value = macInput,
-                    onValueChange = { macInput = it },
-                    label = { Text("输入 12 位 MAC 或设备二维码链接") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val input = macInput
-                    showAddMacDialog = false
-                    macInput = ""
-                    scope.launch {
-                        store.lookupAndAddDevice(input).onFailure { lookupError = it.message }
+            title = "通过 MAC / 二维码添加设备",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "查询并添加",
+                    role = MochiDialogActionRole.Primary,
+                    onClick = {
+                        val input = macInput
+                        showAddMacDialog = false
+                        macInput = ""
+                        scope.launch {
+                            store.lookupAndAddDevice(input).onFailure { lookupError = it.message }
+                        }
                     }
-                }) { Text("查询并添加") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddMacDialog = false }) { Text("取消") }
-            }
-        )
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
+        ) {
+            MochiTextField(
+                value = macInput,
+                onValueChange = { macInput = it },
+                placeholder = "输入 12 位 MAC 或设备二维码链接",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     // 点击设备后先弹出操作弹窗：开始用水 / 加入或移出收藏 / 取消
     selectedDevice?.let { device ->
         val isFav = state.favoriteDevices.any { it.connectMac == device.connectMac }
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { selectedDevice = null },
-            title = { Text(device.displayName, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (device.needsBluetoothControl) "通道：蓝牙直连" else "通道：云端 4G / 蓝牙备用",
-                        color = colors.secondaryText,
-                        fontSize = 13.sp
-                    )
-                    Text("设备 MAC：${device.connectMac}", color = colors.secondaryText, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            val target = device
-                            selectedDevice = null
-                            scope.launch { store.startDevice(target) }
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) {
-                        Text("开始用水", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Surface(
-                        onClick = {
-                            store.toggleFavorite(device)
-                            selectedDevice = null
-                        },
-                        shape = CircleShape,
-                        color = colors.accentOrange.copy(alpha = 0.14f),
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isFav) Icons.Rounded.StarOutline else Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = colors.accentOrange,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (isFav) "移出收藏" else "加入收藏",
-                                color = colors.accentOrange,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+            title = device.displayName,
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (device.needsBluetoothControl) "通道：蓝牙直连" else "通道：云端 4G / 蓝牙备用",
+                    color = colors.secondaryText,
+                    fontSize = 13.sp
+                )
+                Text("设备 MAC：${device.connectMac}", color = colors.secondaryText, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                MochiButton(
+                    onClick = {
+                        val target = device
+                        selectedDevice = null
+                        scope.launch { store.startDevice(target) }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("开始用水", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { selectedDevice = null }) { Text("取消") }
+                MochiButton(
+                    onClick = {
+                        store.toggleFavorite(device)
+                    },
+                    style = MochiButtonStyle.Tonal,
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal).copy(
+                        container = colors.accentOrange.copy(alpha = 0.14f),
+                        content = colors.accentOrange
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = if (isFav) Icons.Rounded.StarOutline else Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = colors.accentOrange,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isFav) "移出收藏" else "加入收藏",
+                        color = colors.accentOrange,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-        )
+        }
     }
 
     lookupError?.let { msg ->
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { lookupError = null },
-            title = { Text("提示") },
-            text = { Text(msg) },
-            confirmButton = { TextButton(onClick = { lookupError = null }) { Text("确定") } }
+            title = "提示",
+            message = msg,
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "确定",
+                    role = MochiDialogActionRole.Primary,
+                    onClick = { lookupError = null }
+                )
+            )
         )
     }
 }
@@ -350,11 +383,20 @@ fun ShowerDevicesScreen(
 fun ShowerBillsScreen(
     store: ShowerStore,
     state: ShowerUiState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val scope = rememberCoroutineScope()
     var inspectedBill by remember { mutableStateOf<com.ttandev.wenttoschool.shower.BillDTO?>(null) }
+    var refreshToastPending by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isRefreshing) {
+        if (!state.isRefreshing && refreshToastPending) {
+            refreshToastPending = false
+            onShowToast("账单已刷新")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -365,7 +407,13 @@ fun ShowerBillsScreen(
             title = "消费账单",
             onBack = onBack,
             trailing = {
-                LiquidGlassPill(onClick = { scope.launch { store.refreshAll() } }, modifier = Modifier.size(40.dp)) {
+                LiquidGlassPill(
+                    onClick = {
+                        refreshToastPending = true
+                        scope.launch { store.refreshAll() }
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                 }
             }
@@ -396,10 +444,11 @@ fun ShowerBillsScreen(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(end = 10.dp)
                                 )
-                                Button(
+                                MochiButton(
                                     onClick = { scope.launch { store.deductUnpaid(date) } },
                                     enabled = state.deductingDate == null && date.isNotEmpty(),
-                                    shape = CircleShape
+                                    minHeight = 36.dp,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
                                 ) {
                                     Text(if (state.deductingDate == date) "处理中" else "补扣")
                                 }
@@ -415,23 +464,23 @@ fun ShowerBillsScreen(
 
             if (state.bills.isEmpty()) {
                 item {
-                    Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
-                        Box(modifier = Modifier.padding(32.dp), contentAlignment = Alignment.Center) {
+                    MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                             Text("暂无消费记录", color = colors.secondaryText)
                         }
                     }
                 }
             } else {
                 items(state.bills, key = { it.id }) { bill ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
+                    MochiSurface(
+                        shape = MochiRoundedRectangle(18.dp),
                         color = colors.cardBackground,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { inspectedBill = bill }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -459,10 +508,15 @@ fun ShowerBillsScreen(
             val s = sec % 60
             if (m > 0) "${m}分${s}秒" else "${s}秒"
         }
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { inspectedBill = null },
-            title = { Text(bill.displayNamePart.ifEmpty { bill.deviceTypeLabel }, fontWeight = FontWeight.Bold) },
-            text = {
+            title = bill.displayNamePart.ifEmpty { bill.deviceTypeLabel },
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(label = "关闭", role = MochiDialogActionRole.Cancel, onClick = { inspectedBill = null })
+            ),
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("消费金额：${bill.yuan?.let { "¥%.2f".format(it) } ?: "--"}", fontWeight = FontWeight.SemiBold, color = colors.accentBlue)
                     Text("设备类型：${bill.deviceTypeLabel}")
@@ -474,9 +528,6 @@ fun ShowerBillsScreen(
                     if (!orderId.isNullOrBlank()) Text("订单编号：$orderId")
                     if (!bill.deviceSnCode.isNullOrBlank()) Text("设备编码：${bill.deviceSnCode}")
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { inspectedBill = null }) { Text("关闭") }
             }
         )
     }
@@ -540,16 +591,17 @@ fun ActiveShowerScreen(
                 Text("预扣金额：¥%.2f".format(it), color = colors.secondaryText, fontSize = 14.sp)
             }
             Spacer(Modifier.height(48.dp))
-            Button(
+            MochiButton(
                 onClick = onStop,
                 enabled = !state.isStopping,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentRed),
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().height(54.dp)
+                style = MochiButtonStyle.Filled,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                    .copy(container = colors.accentRed, content = Color.White),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Rounded.StopCircle, contentDescription = null)
+                Icon(Icons.Rounded.StopCircle, contentDescription = null, tint = Color.White)
                 Spacer(Modifier.width(8.dp))
-                Text(if (state.isStopping) "正在关阀结算…" else "结束用水", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (state.isStopping) "正在关阀结算…" else "结束用水", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
         }
     }

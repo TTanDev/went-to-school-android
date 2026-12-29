@@ -35,6 +35,7 @@ data class AcademicUiState(
     val showStudentLevelCard: Boolean = true,
     val isFirstMondayAuto: Boolean = true,
     val autoFirstMonday: LocalDate? = null,
+    val courseCustomizations: Map<String, CourseCustomization> = emptyMap(),
     val errorMessage: String? = null
 ) {
     val isLoggedIn: Boolean get() = savedUsername.isNotEmpty()
@@ -65,6 +66,7 @@ class AcademicStore(private val appContext: Context) {
         val appearance = AppAppearance.fromValue(prefs.getInt("appearance", 0))
         val widgetMode = prefs.getInt("widget_mode", 0).coerceIn(0, 2)
         val showLevelCard = prefs.getBoolean("show_student_level_card", true)
+        val courseCustomizations = CourseCustomizationStore.loadFromPrefs(prefs)
         val autoMonday = timetable?.let { defaultFirstMonday(it.xn, it.xq) }
         val override = timetable?.let { firstMondayOverride(it.term) }
         val isAuto = override == null
@@ -82,7 +84,8 @@ class AcademicStore(private val appContext: Context) {
             widgetMode = widgetMode,
             showStudentLevelCard = showLevelCard,
             isFirstMondayAuto = isAuto,
-            autoFirstMonday = autoMonday
+            autoFirstMonday = autoMonday,
+            courseCustomizations = courseCustomizations
         )
     }
 
@@ -154,6 +157,63 @@ class AcademicStore(private val appContext: Context) {
         widgetScope.launch {
             runCatching { CourseGlanceWidget().updateAll(appContext) }
             runCatching { CourseMediumGlanceWidget().updateAll(appContext) }
+        }
+    }
+
+    fun setCourseColor(courseName: String, colorArgb: Int?) {
+        updateCourseCustomization(courseName) { it.copy(colorArgb = colorArgb) }
+    }
+
+    fun setCourseAliases(courseName: String, displayName: String, roomAliases: Map<String, String>) {
+        val d = displayName.trim().takeIf { it.isNotEmpty() }
+        val normalized = roomAliases
+            .mapValues { (_, value) -> value.trim() }
+            .filterValues { it.isNotEmpty() }
+        updateCourseCustomization(courseName) {
+            it.copy(displayName = d, roomAliases = normalized, roomName = null)
+        }
+    }
+
+    fun resetCourseCustomization(courseName: String) {
+        val before = _state.value.courseCustomizations[courseName]
+        if (before == null) return
+        val map = _state.value.courseCustomizations.toMutableMap()
+        map.remove(courseName)
+        CourseCustomizationStore.saveToPrefs(prefs, map)
+        _state.value = _state.value.copy(courseCustomizations = map)
+        if (!before.displayName.isNullOrBlank() || !before.roomName.isNullOrBlank() || before.normalizedRoomAliases.isNotEmpty()) {
+            refreshCourseWidgets()
+        }
+    }
+
+    private fun updateCourseCustomization(
+        courseName: String,
+        transform: (CourseCustomization) -> CourseCustomization
+    ) {
+        val current = _state.value.courseCustomizations[courseName] ?: CourseCustomization()
+        val updated = transform(current)
+        if (updated == current) return
+        val map = _state.value.courseCustomizations.toMutableMap()
+        if (updated.isCustomized) {
+            map[courseName] = updated
+        } else {
+            map.remove(courseName)
+        }
+        CourseCustomizationStore.saveToPrefs(prefs, map)
+        _state.value = _state.value.copy(courseCustomizations = map)
+        val aliasesChanged = current.displayName != updated.displayName ||
+            current.roomName != updated.roomName ||
+            current.roomAliases != updated.roomAliases
+        if (aliasesChanged) {
+            refreshCourseWidgets()
+        }
+    }
+
+    private fun refreshCourseWidgets() {
+        widgetScope.launch {
+            runCatching { CourseGlanceWidget().updateAll(appContext) }
+            runCatching { CourseMediumGlanceWidget().updateAll(appContext) }
+            runCatching { com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(appContext) }
         }
     }
 

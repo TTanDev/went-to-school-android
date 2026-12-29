@@ -50,16 +50,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -114,8 +109,12 @@ import com.ttandev.wenttoschool.ui.theme.InsetGroupedRow
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import com.ttandev.wenttoschool.widget.WidgetCustomStyle
 import com.ttandev.wenttoschool.widget.WidgetStyleStore
 import com.ttandev.wenttoschool.widget.WtsWidgetKind
@@ -150,7 +149,6 @@ private val WIDGET_COLOR_PRESETS = listOf(
  * - 展示全部 6 个小组件的已添加状态，并支持一键添加到桌面（Launcher 支持时）；
  * - 点击任意小组件可更换自定义背景图、重置默认背景及调节文字颜色。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetSettingsScreen(
     academicStore: AcademicStore,
@@ -172,7 +170,7 @@ fun WidgetSettingsScreen(
     val widgetModes = remember { listOf("智能切换", "始终下节课", "精简列表") }
     var widgetModeAnchor by remember { mutableStateOf<Rect?>(null) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
-    val localBackdrop = rememberLayerBackdrop()
+    val localBackdrop = rememberMochiBackdrop()
 
     // 搜索直达「小号课表显示模式」时自动展开选项菜单
     LaunchedEffect(searchHighlight.pendingAnchor, searchHighlight.focusToken) {
@@ -204,9 +202,9 @@ fun WidgetSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
+                .mochiBackdropSource(localBackdrop)
         ) {
-            IosGlassTopBar(title = "小组件", onBack = onBack)
+            IosGlassTopBar(title = DetailedSettingsRegistry.item(DetailedSettingId.WIDGETS).title, onBack = onBack)
 
             Column(
                 modifier = Modifier
@@ -278,28 +276,15 @@ fun WidgetSettingsScreen(
                 ) {
                     val rev = styleRevision // 订阅变化
                     WtsWidgetKind.entries.forEachIndexed { index, kind ->
+                        val item = WidgetRegistry.rowFor(kind)
                         val isAdded = addedKinds.contains(kind)
                         val style = remember(rev, kind) { WidgetStyleStore.style(context, kind) }
-                        val icon = when (kind) {
-                            WtsWidgetKind.COURSE_SMALL -> Icons.Rounded.CalendarToday
-                            WtsWidgetKind.COURSE_MEDIUM -> Icons.Rounded.CalendarMonth
-                            WtsWidgetKind.ELECTRICITY -> WtsIcons.Bolt
-                            WtsWidgetKind.SHOWER_SMALL -> Icons.Rounded.Shower
-                            WtsWidgetKind.SHOWER_MEDIUM -> WtsIcons.Split2x1
-                            WtsWidgetKind.PDD_PARCEL -> WtsIcons.Parcel
-                        }
-                        val iconTint = when (kind) {
-                            WtsWidgetKind.COURSE_SMALL, WtsWidgetKind.COURSE_MEDIUM -> colors.accentBlue
-                            WtsWidgetKind.ELECTRICITY -> colors.accentOrange
-                            WtsWidgetKind.SHOWER_SMALL, WtsWidgetKind.SHOWER_MEDIUM -> colors.accentGreen
-                            WtsWidgetKind.PDD_PARCEL -> colors.accentRed
-                        }
-                        Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_${kind.key}", scrollState)) {
+                        Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(item.uiAnchor, scrollState)) {
                             InsetGroupedRow(
-                                title = "${kind.displayName}  ${kind.sizeLabel}",
+                                title = item.title,
                                 subtitle = if (style.isCustomized) "已自定义样式 · ${kind.subtitle}" else kind.subtitle,
-                                icon = icon,
-                                iconTint = iconTint,
+                                icon = item.icon,
+                                iconTint = item.iconTint?.invoke(colors) ?: colors.accentBlue,
                                 showDivider = index < WtsWidgetKind.entries.lastIndex,
                                 onClick = { editingKind = kind },
                                 trailing = {
@@ -327,9 +312,9 @@ fun WidgetSettingsScreen(
 
                 // 3. 课表小号组件显示模式
                 InsetGroupedSection(title = "课表小组件显示") {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("widget_mode", scrollState).onGloballyPositioned { widgetModeAnchor = it.boundsInRoot() }) {
+                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(WidgetRegistry.mode.uiAnchor, scrollState).onGloballyPositioned { widgetModeAnchor = it.boundsInRoot() }) {
                         InsetGroupedRow(
-                            title = "小号课表显示模式",
+                            title = WidgetRegistry.mode.title,
                             showChevron = false,
                             showDivider = false,
                             onClick = { widgetModeExpanded = !widgetModeExpanded },
@@ -525,21 +510,22 @@ private fun WidgetStyleEditorSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            MochiButton(
                                 onClick = {
                                     photoPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.accentBlue)
+                                style = MochiButtonStyle.Filled,
+                                colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                    .copy(container = colors.accentBlue, content = Color.White)
                             ) {
-                                Text("更换自定义背景", fontWeight = FontWeight.SemiBold)
+                                Text("更换自定义背景", fontWeight = FontWeight.SemiBold, color = Color.White)
                             }
 
                             if (style.hasCustomBackground) {
-                                OutlinedButton(
+                                MochiButton(
                                     onClick = {
                                         scope.launch {
                                             WidgetStyleStore.clearBackground(context, kind)
@@ -549,7 +535,9 @@ private fun WidgetStyleEditorSheet(
                                             onShowToast("已恢复默认背景")
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    style = MochiButtonStyle.Outlined,
+                                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Outlined)
+                                        .copy(content = colors.accentRed)
                                 ) {
                                     Text("重置背景", color = colors.accentRed)
                                 }
@@ -619,7 +607,7 @@ private fun WidgetStyleEditorSheet(
                         }
 
                         if (style.isCustomized) {
-                            HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                            MochiHorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -772,7 +760,11 @@ private fun WidgetImageCropContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onCancel) {
+            MochiButton(
+                onClick = onCancel,
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White)
+            ) {
                 Text("取消", color = Color.White, fontSize = 15.sp)
             }
             Text(
@@ -781,7 +773,9 @@ private fun WidgetImageCropContent(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            TextButton(
+            MochiButton(
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color(0xFF3B82F6)),
                 onClick = {
                     val drawW = baseW * scale
                     val drawH = baseH * scale
@@ -925,6 +919,7 @@ fun WidgetGuideBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .padding(top = 8.dp)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -966,13 +961,12 @@ fun WidgetGuideBottomSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Button(
+                MochiButton(
                     onClick = onGoAdd,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentBlue)
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MochiButtonStyle.Filled,
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                        .copy(container = colors.accentBlue, content = Color.White)
                 ) {
                     Text(
                         text = "去添加",
@@ -982,9 +976,12 @@ fun WidgetGuideBottomSheet(
                     )
                 }
 
-                TextButton(
+                MochiButton(
                     onClick = onNeverRemind,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MochiButtonStyle.Text,
+                    colors = MochiButtonDefaults.colors(MochiButtonStyle.Text)
+                        .copy(content = colors.secondaryText)
                 ) {
                     Text(
                         text = "不再提示",

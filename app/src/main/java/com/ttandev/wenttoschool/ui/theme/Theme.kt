@@ -1,19 +1,14 @@
 package com.ttandev.wenttoschool.ui.theme
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,14 +32,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -53,35 +42,43 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.vibrancy
 import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.AppAppearance
+import ui.feice.mochi.basic.MochiBadge
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.Text as MochiText
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.MochiBackdrop
+import ui.feice.mochi.effect.glass.MochiGlassSurface
+import ui.feice.mochi.ios.MochiIosTheme
+import ui.feice.mochi.list.MochiListIconTile
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 import kotlin.math.roundToInt
 
 @Immutable
@@ -167,59 +164,30 @@ fun WentToSchoolTheme(
             onSurface = wtsColors.primaryText
         )
     }
-    CompositionLocalProvider(LocalWtsColors provides wtsColors) {
-        MaterialTheme(colorScheme = m3Scheme, content = content)
+    MochiIosTheme(isDark = dark) {
+        CompositionLocalProvider(LocalWtsColors provides wtsColors) {
+            MaterialTheme(colorScheme = m3Scheme, content = content)
+        }
     }
 }
 
 /**
- * 液态玻璃容器：实时背景采样 + 高光描边 + 柔光投影。
+ * 液态玻璃容器：Mochi 玻璃表面 + 背景采样。
  */
 @Composable
 fun LiquidGlassBox(
-    backdrop: Backdrop?,
+    backdrop: MochiBackdrop?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    cornerRadius: androidx.compose.ui.unit.Dp? = 24.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val colors = LocalWtsColors.current
-    val base = modifier.shadow(
-        elevation = 10.dp,
-        shape = shape,
-        ambientColor = colors.glassShadow,
-        spotColor = colors.glassShadow
+    MochiGlassSurface(
+        modifier = modifier,
+        backdrop = backdrop,
+        cornerRadius = cornerRadius,
+        contentAlignment = Alignment.TopStart,
+        content = content
     )
-    val outerHairline = if (colors.isDark) Color(0x3DFFFFFF) else Color(0x1C000000)
-    val glassModifier = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        base
-            .clip(shape)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(22.dp.toPx())
-                },
-                onDrawSurface = {
-                    drawRect(colors.glassFill)
-                }
-            )
-            .border(
-                width = 0.85.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(colors.glassBorder, outerHairline)
-                ),
-                shape = shape
-            )
-            .border(0.5.dp, outerHairline, shape)
-    } else {
-        base
-            .clip(shape)
-            .background(colors.glassFill)
-            .border(0.85.dp, outerHairline, shape)
-    }
-
-    Box(modifier = glassModifier, content = content)
 }
 
 /**
@@ -233,18 +201,19 @@ fun LiquidGlassPill(
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = LocalWtsColors.current
-    Surface(
+    val container = if (colors.isDark) Color(0xE026262A) else Color(0xF5FFFFFF)
+    val borderColor = if (colors.isDark) Color(0x33FFFFFF) else Color(0x18000000)
+    MochiSurface(
         onClick = onClick,
         shape = shape,
-        color = if (colors.isDark) Color(0xE026262A) else Color(0xF5FFFFFF),
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = if (colors.isDark) Color(0x33FFFFFF) else Color(0x18000000)
-        ),
+        color = container,
+        contentColor = colors.primaryText,
         modifier = modifier
+            .shadow(6.dp, shape, ambientColor = colors.glassShadow, spotColor = colors.glassShadow)
+            .border(0.8.dp, borderColor, shape)
     ) {
         Row(
+            modifier = Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
             content = content
@@ -270,25 +239,16 @@ fun IosGlassTopBar(
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .height(44.dp)
     ) {
-        LiquidGlassPill(
-            onClick = onBack,
-            shape = CircleShape,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(42.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ChevronLeft,
-                contentDescription = "返回",
-                tint = colors.primaryText,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Text(
+        MochiBackButton(
+            modifier = Modifier.align(Alignment.CenterStart),
+            onClick = onBack
+        )
+        MochiText(
             text = title,
             color = colors.primaryText,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MochiTheme.textStyles.navTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center)
         )
         if (trailing != null) {
@@ -303,7 +263,7 @@ fun IosGlassTopBar(
 }
 
 /**
- * 绿色切换开关（51×31dp，弹性过渡）。
+ * 绿色切换开关（MochiSwitch）。
  */
 @Composable
 fun IosSwitch(
@@ -311,37 +271,11 @@ fun IosSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalWtsColors.current
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.accentGreen else if (colors.isDark) Color(0xFF39393D) else Color(0xFFE5E5EA),
-        label = "iosSwitchTrack"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.78f),
-        label = "iosSwitchThumb"
-    )
-    Box(
+    MochiSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         modifier = modifier
-            .size(width = 51.dp, height = 31.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onCheckedChange(!checked) }
-            .padding(2.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(27.dp)
-                .shadow(2.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Color.White)
-        )
-    }
+    )
 }
 
 @Composable
@@ -349,35 +283,22 @@ fun InsetGroupedSection(
     title: String? = null,
     footer: String? = null,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable () -> Unit
 ) {
     val colors = LocalWtsColors.current
     Column(modifier = modifier.fillMaxWidth()) {
         if (!title.isNullOrEmpty()) {
-            Text(
+            MochiText(
                 text = title,
                 color = colors.secondaryText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MochiTheme.textStyles.body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
         }
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.cardBackground,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(content = content)
-        }
-        if (!footer.isNullOrEmpty()) {
-            Text(
-                text = footer,
-                color = colors.secondaryText,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
-            )
-        }
+        MochiListSection(
+            footer = footer,
+            content = content
+        )
     }
 }
 
@@ -390,101 +311,48 @@ fun InsetGroupedRow(
     icon: ImageVector? = null,
     iconTint: Color = LocalWtsColors.current.accentBlue,
     iconInSoftTile: Boolean = false,
+    leadingContent: (@Composable () -> Unit)? = null,
     showChevron: Boolean = true,
     showDivider: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWtsColors.current
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                if (iconInSoftTile) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(iconTint.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                } else {
+    val generatedLeading: (@Composable () -> Unit)? = if (icon != null) {
+        {
+            if (iconInSoftTile) {
+                MochiListIconTile(
+                    containerColor = iconTint.copy(alpha = 0.14f),
+                    contentColor = iconTint
+                ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                if (!subtitle.isNullOrEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        color = colors.secondaryText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-            }
-            if (trailing != null) {
-                trailing()
             } else {
-                if (!value.isNullOrEmpty()) {
-                    Text(
-                        text = value,
-                        color = colors.secondaryText,
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(end = if (showChevron && onClick != null) 4.dp else 0.dp)
-                    )
-                }
-                if (showChevron && onClick != null) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = colors.secondaryText.copy(alpha = 0.55f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
-        if (showDivider) {
-            HorizontalDivider(
-                color = colors.separator,
-                thickness = 0.5.dp,
-                modifier = Modifier.padding(
-                    start = when {
-                        icon != null && iconInSoftTile -> 70.dp
-                        icon != null -> 54.dp
-                        else -> 18.dp
-                    },
-                    end = 18.dp
-                )
-            )
-        }
-    }
+    } else null
+    MochiListRow(
+        title = title,
+        subtitle = subtitle,
+        value = if (trailing == null) value else null,
+        leading = leadingContent ?: generatedLeading,
+        leadingStyle = if (iconInSoftTile) MochiListLeadingStyle.Tile else MochiListLeadingStyle.Symbol,
+        trailing = trailing,
+        chevron = showChevron && onClick != null,
+        destructive = titleColor == colors.accentRed,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -493,20 +361,12 @@ fun GlassPillBadge(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = tint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    MochiBadge(
+        text = text,
+        modifier = modifier,
+        color = tint.copy(alpha = 0.14f),
+        contentColor = tint
+    )
 }
 
 /**
@@ -519,14 +379,9 @@ fun WtsToast(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWtsColors.current
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = if (colors.isDark) Color.Black else Color.White,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (colors.isDark) Color(0x40FFFFFF) else Color(0x1A000000)
-        ),
-        shadowElevation = 14.dp,
+    MochiSurface(
+        shape = MochiRoundedRectangle(24.dp),
+        color = if (colors.isDark) Color(0xFF1C1C1E) else Color.White,
         modifier = modifier
     ) {
         Row(
@@ -540,12 +395,11 @@ fun WtsToast(
                     .size(26.dp)
                     .clip(RoundedCornerShape(7.dp))
             )
-            Spacer(Modifier.width(10.dp))
-            Text(
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            MochiText(
                 text = message,
                 color = colors.primaryText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = MochiTheme.textStyles.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 270.dp)
@@ -557,7 +411,7 @@ fun WtsToast(
 /**
  * 液态玻璃气泡选项浮层（外观主题、课表小组件显示模式共用）。
  *
- * 作为页面根 Box 的覆盖层与 `layerBackdrop` 内容同级绘制，避免气泡嵌在自身采样的层里造成自引用崩溃；
+ * 作为页面根 Box 的覆盖层与 `mochiBackdropSource` 内容同级绘制，避免气泡嵌在自身采样的层里造成自引用崩溃；
  * 依据触发行在根布局中的坐标定位，靠近底部时自动向上展开。
  */
 @Composable
@@ -565,7 +419,7 @@ fun GlassOptionOverlay(
     expanded: Boolean,
     anchorInRoot: Rect?,
     rootBounds: Rect,
-    backdrop: Backdrop?,
+    backdrop: MochiBackdrop?,
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
@@ -623,7 +477,7 @@ fun GlassOptionOverlay(
         ) {
             LiquidGlassBox(
                 backdrop = backdrop,
-                shape = RoundedCornerShape(18.dp),
+                cornerRadius = 18.dp,
                 modifier = Modifier.width(184.dp)
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -644,13 +498,15 @@ fun GlassOptionOverlay(
                                     tint = if (selected) colors.accentBlue else colors.primaryText,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
                             }
-                            Text(
+                            MochiText(
                                 text = label,
                                 color = if (selected) colors.accentBlue else colors.primaryText,
-                                fontSize = 15.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                style = MochiTheme.textStyles.body.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                             if (selected) {
@@ -661,13 +517,6 @@ fun GlassOptionOverlay(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                        if (idx < options.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.separator,
-                                thickness = 0.5.dp,
-                                modifier = Modifier.padding(horizontal = 14.dp)
-                            )
                         }
                     }
                 }

@@ -20,11 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +53,7 @@ import com.ttandev.wenttoschool.shower.ShowerUiState
 import com.ttandev.wenttoschool.shower.SpendingAnalytics
 import com.ttandev.wenttoschool.shower.TrendRange
 import com.ttandev.wenttoschool.ui.theme.InsetGroupedSection
+import ui.feice.mochi.basic.MochiActivityIndicator
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
@@ -163,13 +163,22 @@ fun SpendingTrendInlineContent(bills: List<BillDTO>) {
 fun SpendingTrendScreen(
     store: ShowerStore,
     state: ShowerUiState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(TrendRange.LAST_7_DAYS) }
     var isBar by remember { mutableStateOf(false) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    var refreshToastPending by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isRefreshing) {
+        if (!state.isRefreshing && refreshToastPending) {
+            refreshToastPending = false
+            onShowToast("消费趋势已刷新")
+        }
+    }
 
     val summary = remember(state.bills, range) {
         SpendingAnalytics.summarize(state.bills, range)
@@ -189,11 +198,14 @@ fun SpendingTrendScreen(
             onBack = onBack,
             trailing = {
                 LiquidGlassPill(
-                    onClick = { scope.launch { store.refreshAll() } },
+                    onClick = {
+                        refreshToastPending = true
+                        scope.launch { store.refreshAll() }
+                    },
                     modifier = Modifier.size(40.dp)
                 ) {
                     if (state.isRefreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        MochiActivityIndicator(size = 16.dp, color = colors.accentBlue)
                     } else {
                         Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                     }

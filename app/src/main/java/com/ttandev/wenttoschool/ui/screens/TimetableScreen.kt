@@ -33,12 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,15 +50,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import ui.feice.mochi.effect.glass.MochiBackdrop
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import com.ttandev.wenttoschool.academic.AcademicUiState
 import com.ttandev.wenttoschool.academic.ClassSlot
 import com.ttandev.wenttoschool.academic.PeriodSchedule
+import com.ttandev.wenttoschool.academic.isLightForCourseText
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text as MochiText
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -72,7 +79,7 @@ import java.time.format.DateTimeFormatter
  * - 按全学期去重并排序后的课名分配序号
  * - 12 色相步进 × 互质步长 5 + 奇偶明暗双档，避免撞色并让相邻色相明暗错开
  */
-private class IosCoursePalette(slots: List<ClassSlot>) {
+class IosCoursePalette(slots: List<ClassSlot>) {
     private val indexByName: Map<String, Int> = slots
         .map { it.name }
         .distinct()
@@ -100,7 +107,7 @@ private class IosCoursePalette(slots: List<ClassSlot>) {
 @Composable
 fun TimetableScreen(
     state: AcademicUiState,
-    backdrop: Backdrop?,
+    backdrop: MochiBackdrop?,
     onRefresh: () -> Unit,
     onOpenLogin: () -> Unit,
     bottomBarPadding: PaddingValues
@@ -123,7 +130,7 @@ fun TimetableScreen(
 
     val pageBg = if (colors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
     // 独立的兄弟级 localBackdrop，仅挂载在底层内容 Column 上，绝不与外层 backdrop 形成自引用递归
-    val localBackdrop = rememberLayerBackdrop()
+    val localBackdrop = rememberMochiBackdrop()
 
     Box(
         modifier = Modifier
@@ -133,7 +140,7 @@ fun TimetableScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
+                .mochiBackdropSource(localBackdrop)
         ) {
             // 顶部同行布局：左侧大标题「课表」，右侧悬浮液态玻璃周次切换胶囊（「第 14 周 ⌄」）
             Row(
@@ -142,11 +149,10 @@ fun TimetableScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MochiText(
                     text = "课表",
                     color = colors.primaryText,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MochiTheme.textStyles.largeTitle,
                     modifier = Modifier.weight(1f)
                 )
                 if (timetable != null) {
@@ -185,8 +191,8 @@ fun TimetableScreen(
                         Spacer(Modifier.height(6.dp))
                         Text("登录广西制造工程职业技术学院教务系统后即可同步整学期课表、成绩与考试安排。", color = colors.secondaryText, fontSize = 14.sp)
                         Spacer(Modifier.height(20.dp))
-                        Button(onClick = onOpenLogin, shape = CircleShape) {
-                            Text("登录教务系统")
+                        MochiButton(onClick = onOpenLogin) {
+                            MochiText("登录教务系统")
                         }
                     }
                 }
@@ -238,7 +244,7 @@ fun TimetableScreen(
                     }
                 }
 
-                HorizontalDivider(color = colors.separator.copy(alpha = 0.45f), thickness = 0.5.dp)
+                MochiHorizontalDivider(color = colors.separator.copy(alpha = 0.45f), thickness = 0.5.dp)
 
                 // 课表网格（内容延伸至悬浮液态玻璃底栏下方，消除底部白块）
                 Box(
@@ -250,7 +256,7 @@ fun TimetableScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(start = 42.dp)) {
                         for (p in 1..maxPeriod) {
                             Box(modifier = Modifier.fillMaxWidth().height(rowHeight)) {
-                                HorizontalDivider(
+                                MochiHorizontalDivider(
                                     color = colors.separator.copy(alpha = 0.35f),
                                     thickness = 0.5.dp,
                                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -298,18 +304,27 @@ fun TimetableScreen(
                                 for (course in daySlots) {
                                     val topOffset = rowHeight * (course.startPeriod - 1)
                                     val cardHeight = rowHeight * course.length - 3.dp
-                                    val bgColor = palette.colorFor(course.name, colors.isDark)
+                                    val custom = state.courseCustomizations[course.name]
+                                    val customColor = custom?.colorArgb?.let { Color(it) }
+                                    val bgColor = customColor ?: palette.colorFor(course.name, colors.isDark)
+                                    val textColor = if (customColor != null && customColor.isLightForCourseText()) {
+                                        Color(0xFF111111)
+                                    } else {
+                                        Color.White
+                                    }
+                                    val displayName = custom?.displayName?.takeIf { it.isNotBlank() } ?: course.name
+                                    val displayRoom = custom?.roomAliasFor(course.room)?.takeIf { it.isNotBlank() } ?: course.room
                                     // 紧凑行高 + 按字数缩放，尽量完整展示长课名与教室号
                                     val nameFontSize = when {
-                                        course.length == 1 -> if (course.name.length > 8) 8.sp else 9.sp
-                                        course.name.length > 14 -> 8.5.sp
-                                        course.name.length > 10 -> 9.5.sp
+                                        course.length == 1 -> if (displayName.length > 8) 8.sp else 9.sp
+                                        displayName.length > 14 -> 8.5.sp
+                                        displayName.length > 10 -> 9.5.sp
                                         else -> 10.5.sp
                                     }
                                     val nameLineHeight = when {
                                         course.length == 1 -> 9.5.sp
-                                        course.name.length > 14 -> 10.sp
-                                        course.name.length > 10 -> 11.sp
+                                        displayName.length > 14 -> 10.sp
+                                        displayName.length > 10 -> 11.sp
                                         else -> 12.sp
                                     }
                                     Box(
@@ -325,18 +340,18 @@ fun TimetableScreen(
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
                                             Text(
-                                                text = course.name,
-                                                color = Color.White,
+                                                text = displayName,
+                                                color = textColor,
                                                 fontSize = nameFontSize,
                                                 fontWeight = FontWeight.SemiBold,
                                                 lineHeight = nameLineHeight,
                                                 maxLines = if (course.length == 1) 2 else 7,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (course.room.isNotEmpty()) {
+                                            if (displayRoom.isNotEmpty()) {
                                                 Text(
-                                                    text = course.room,
-                                                    color = Color.White.copy(alpha = 0.92f),
+                                                    text = displayRoom,
+                                                    color = textColor.copy(alpha = 0.92f),
                                                     fontSize = 7.5.sp,
                                                     lineHeight = 9.sp,
                                                     maxLines = 3,
@@ -346,7 +361,7 @@ fun TimetableScreen(
                                             if (course.length >= 3 && course.teacher.isNotEmpty()) {
                                                 Text(
                                                     text = course.teacher,
-                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    color = textColor.copy(alpha = 0.85f),
                                                     fontSize = 7.5.sp,
                                                     lineHeight = 9.sp,
                                                     maxLines = 1,
@@ -394,14 +409,9 @@ fun TimetableScreen(
                     .padding(top = 64.dp, end = 14.dp)
             ) {
                 // 实色高对比底，避免透出底层多彩课程格子影响选择效率
-                androidx.compose.material3.Surface(
-                    shape = RoundedCornerShape(22.dp),
+                MochiSurface(
+                    shape = MochiRoundedRectangle(22.dp),
                     color = if (colors.isDark) Color(0xF71E1E22) else Color(0xFCFFFFFF),
-                    shadowElevation = 14.dp,
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.8.dp,
-                        if (colors.isDark) Color(0x33FFFFFF) else Color(0x1A000000)
-                    ),
                     modifier = Modifier.width(276.dp)
                 ) {
                     val rows = (1..timetable.totalWeeks).chunked(5)
@@ -467,20 +477,40 @@ fun TimetableScreen(
     }
 
     inspectedSlot?.let { slot ->
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { inspectedSlot = null },
-            title = { Text(slot.name, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("时间：第 ${slot.startPeriod}-${slot.endPeriod} 节（${PeriodSchedule.range(slot.startPeriod, slot.endPeriod)}）")
-                    if (slot.room.isNotEmpty()) Text("教室：${slot.room}")
-                    if (slot.teacher.isNotEmpty()) Text("教师：${slot.teacher}")
-                    Text("周次：第 ${slot.weeksLabel} 周")
+            title = slot.name,
+            actions = persistentListOf(
+                MochiDialogAction("关闭", MochiDialogActionRole.Cancel)
+            )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MochiText(
+                    text = "时间：第 ${slot.startPeriod}-${slot.endPeriod} 节（${PeriodSchedule.range(slot.startPeriod, slot.endPeriod)}）",
+                    style = MochiTheme.textStyles.subhead,
+                    color = MochiTheme.colorScheme.onSurfaceVariant
+                )
+                if (slot.room.isNotEmpty()) {
+                    MochiText(
+                        text = "教室：${slot.room}",
+                        style = MochiTheme.textStyles.subhead,
+                        color = MochiTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { inspectedSlot = null }) { Text("关闭") }
+                if (slot.teacher.isNotEmpty()) {
+                    MochiText(
+                        text = "教师：${slot.teacher}",
+                        style = MochiTheme.textStyles.subhead,
+                        color = MochiTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                MochiText(
+                    text = "周次：第 ${slot.weeksLabel} 周",
+                    style = MochiTheme.textStyles.subhead,
+                    color = MochiTheme.colorScheme.onSurfaceVariant
+                )
             }
-        )
+        }
     }
 }

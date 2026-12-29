@@ -34,13 +34,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,11 +49,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.ttandev.wenttoschool.academic.AcademicUiState
 import com.ttandev.wenttoschool.academic.ExamEntry
 import com.ttandev.wenttoschool.academic.GradeCourse
@@ -89,7 +94,8 @@ private enum class GradeSortMode(val label: String) {
 fun GradesScreen(
     state: AcademicUiState,
     onRefresh: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val grades = state.grades
@@ -100,10 +106,18 @@ fun GradesScreen(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var termMenuExpanded by remember { mutableStateOf(false) }
     var selectedCourse by remember { mutableStateOf<GradeCourse?>(null) }
+    var refreshToastPending by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (state.grades == null && state.isLoggedIn && !state.isRefreshingGrades) {
             onRefresh()
+        }
+    }
+
+    LaunchedEffect(state.isRefreshingGrades) {
+        if (!state.isRefreshingGrades && refreshToastPending) {
+            refreshToastPending = false
+            onShowToast("学业成绩已刷新")
         }
     }
 
@@ -136,7 +150,7 @@ fun GradesScreen(
     }
 
     val hasActiveSortOrFail = onlyFailed || sortMode != GradeSortMode.DEFAULT
-    val localBackdrop = rememberLayerBackdrop()
+    val localBackdrop = rememberMochiBackdrop()
 
     Box(
         modifier = Modifier
@@ -146,7 +160,7 @@ fun GradesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
+                .mochiBackdropSource(localBackdrop)
         ) {
             IosGlassTopBar(
                 title = "学业成绩",
@@ -180,11 +194,16 @@ fun GradesScreen(
                         }
                     }
                     LiquidGlassPill(
-                        onClick = { if (!state.isRefreshingGrades) onRefresh() },
+                        onClick = {
+                            if (!state.isRefreshingGrades) {
+                                refreshToastPending = true
+                                onRefresh()
+                            }
+                        },
                         modifier = Modifier.size(40.dp)
                     ) {
                         if (state.isRefreshingGrades) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            MochiActivityIndicator(size = 16.dp, color = colors.accentBlue)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                         }
@@ -208,7 +227,7 @@ fun GradesScreen(
                 ) {
                     grades.primarySummary?.let { summary ->
                         item {
-                            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                            MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(18.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -224,7 +243,7 @@ fun GradesScreen(
 
                     // 学期筛选（展开式液态玻璃菜单）+ 课程类别筛选
                     item {
-                        Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                        MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -262,7 +281,7 @@ fun GradesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                HorizontalDivider(
+                                MochiHorizontalDivider(
                                     color = colors.separator,
                                     thickness = 0.5.dp,
                                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -288,7 +307,7 @@ fun GradesScreen(
 
                     if (filteredTerms.isEmpty()) {
                         item {
-                            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                            MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
                                     contentAlignment = Alignment.Center
@@ -368,7 +387,7 @@ fun GradesScreen(
         ) {
             LiquidGlassBox(
                 backdrop = localBackdrop,
-                shape = RoundedCornerShape(22.dp),
+                cornerRadius = 22.dp,
                 modifier = Modifier.width(230.dp)
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -404,7 +423,7 @@ fun GradesScreen(
                             }
                         }
                         if (idx < termOptions.lastIndex) {
-                            HorizontalDivider(
+                            MochiHorizontalDivider(
                                 color = colors.separator,
                                 thickness = 0.5.dp,
                                 modifier = Modifier.padding(horizontal = 14.dp)
@@ -432,7 +451,7 @@ fun GradesScreen(
         ) {
             LiquidGlassBox(
                 backdrop = localBackdrop,
-                shape = RoundedCornerShape(22.dp),
+                cornerRadius = 22.dp,
                 modifier = Modifier.width(210.dp)
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -465,14 +484,14 @@ fun GradesScreen(
                             }
                         }
                         if (idx < GradeSortMode.entries.lastIndex) {
-                            HorizontalDivider(
+                            MochiHorizontalDivider(
                                 color = colors.separator,
                                 thickness = 0.5.dp,
                                 modifier = Modifier.padding(horizontal = 14.dp)
                             )
                         }
                     }
-                    HorizontalDivider(
+                    MochiHorizontalDivider(
                         color = colors.separator,
                         thickness = 1.dp,
                         modifier = Modifier.padding(vertical = 2.dp)
@@ -508,10 +527,15 @@ fun GradesScreen(
         }
 
         selectedCourse?.let { c ->
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { selectedCourse = null },
-                title = { Text(c.name, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-                text = {
+                title = c.name,
+                dismissOnOutsideTap = true,
+                actions = persistentListOf(
+                    MochiDialogAction(label = "关闭", role = MochiDialogActionRole.Cancel)
+                ),
+                content = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -530,9 +554,6 @@ fun GradesScreen(
                         if (c.acquireType.isNotBlank()) DetailInfoRow("取得方式", c.acquireType)
                         if (c.note.isNotBlank()) DetailInfoRow("备注", c.note)
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { selectedCourse = null }) { Text("关闭") }
                 }
             )
         }
@@ -544,12 +565,18 @@ private fun DetailInfoRow(label: String, value: String) {
     val colors = LocalWtsColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(label, color = colors.secondaryText, fontSize = 13.sp)
-        Spacer(Modifier.width(12.dp))
-        Text(value, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = value,
+            color = colors.primaryText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -559,20 +586,11 @@ private fun FilterChipPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val colors = LocalWtsColors.current
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) colors.accentBlue else colors.groupedBackground
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.White else colors.primaryText,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
+    MochiChip(
+        label = label,
+        selected = selected,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -589,7 +607,8 @@ private fun SummaryStat(label: String, value: String) {
 fun ExamsScreen(
     state: AcademicUiState,
     onRefresh: (termCode: String?) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val schedule = state.exams
@@ -598,6 +617,7 @@ fun ExamsScreen(
     }
     var termMenuExpanded by remember { mutableStateOf(false) }
     var selectedExam by remember { mutableStateOf<ExamEntry?>(null) }
+    var refreshToastPending by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (state.exams == null && state.isLoggedIn && !state.isRefreshingExams) {
@@ -605,7 +625,14 @@ fun ExamsScreen(
         }
     }
 
-    val localBackdrop = rememberLayerBackdrop()
+    LaunchedEffect(state.isRefreshingExams) {
+        if (!state.isRefreshingExams && refreshToastPending) {
+            refreshToastPending = false
+            onShowToast("考试安排已刷新")
+        }
+    }
+
+    val localBackdrop = rememberMochiBackdrop()
 
     Box(
         modifier = Modifier
@@ -615,7 +642,7 @@ fun ExamsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
+                .mochiBackdropSource(localBackdrop)
         ) {
             IosGlassTopBar(
                 title = "考试安排",
@@ -636,11 +663,16 @@ fun ExamsScreen(
                         }
                     }
                     LiquidGlassPill(
-                        onClick = { if (!state.isRefreshingExams) onRefresh(selectedTermCode) },
+                        onClick = {
+                            if (!state.isRefreshingExams) {
+                                refreshToastPending = true
+                                onRefresh(selectedTermCode)
+                            }
+                        },
                         modifier = Modifier.size(40.dp)
                     ) {
                         if (state.isRefreshingExams) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            MochiActivityIndicator(size = 16.dp, color = colors.accentBlue)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = colors.accentBlue, modifier = Modifier.size(20.dp))
                         }
@@ -684,9 +716,9 @@ fun ExamsScreen(
                             else -> colors.accentBlue
                         }
 
-                        Surface(
+                        MochiSurface(
                             onClick = { selectedExam = exam },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MochiRoundedRectangle(20.dp),
                             color = colors.cardBackground,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -753,7 +785,7 @@ fun ExamsScreen(
             ) {
                 LiquidGlassBox(
                     backdrop = localBackdrop,
-                    shape = RoundedCornerShape(18.dp),
+                    cornerRadius = 18.dp,
                     modifier = Modifier.width(230.dp)
                 ) {
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -765,7 +797,10 @@ fun ExamsScreen(
                                     .clickable {
                                         termMenuExpanded = false
                                         selectedTermCode = opt.code
-                                        if (schedule.term(opt.code) == null) onRefresh(opt.code)
+                                        if (schedule.term(opt.code) == null) {
+                                            refreshToastPending = true
+                                            onRefresh(opt.code)
+                                        }
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -785,7 +820,7 @@ fun ExamsScreen(
                                 }
                             }
                             if (idx < schedule.availableTerms.lastIndex) {
-                                HorizontalDivider(
+                                MochiHorizontalDivider(
                                     color = colors.separator,
                                     thickness = 0.5.dp,
                                     modifier = Modifier.padding(horizontal = 14.dp)
@@ -798,10 +833,15 @@ fun ExamsScreen(
         }
 
         selectedExam?.let { e ->
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { selectedExam = null },
-                title = { Text(e.courseName, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-                text = {
+                title = e.courseName,
+                dismissOnOutsideTap = true,
+                actions = persistentListOf(
+                    MochiDialogAction(label = "关闭", role = MochiDialogActionRole.Cancel)
+                ),
+                content = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -819,9 +859,6 @@ fun ExamsScreen(
                         if (e.building.isNotBlank()) DetailInfoRow("教学楼", e.building)
                         if (e.room.isNotBlank()) DetailInfoRow("考场教室", e.room)
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { selectedExam = null }) { Text("关闭") }
                 }
             )
         }

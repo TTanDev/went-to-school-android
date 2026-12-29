@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -65,17 +67,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +97,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,9 +106,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiProgressBar
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.effect.glass.MochiBackdrop
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import com.ttandev.wenttoschool.BuildConfig
 import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.AcademicStore
@@ -136,6 +142,7 @@ import com.ttandev.wenttoschool.ui.theme.IosSwitch
 import com.ttandev.wenttoschool.ui.theme.GlassOptionOverlay
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.core.StudentGreeting
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -152,6 +159,91 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import com.ttandev.wenttoschool.ui.theme.WtsIcons
 
 @Composable
+private fun AcademicRefreshRow(
+    title: String,
+    isRefreshing: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalWtsColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(enabled = !isRefreshing, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                tint = colors.accentBlue,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            if (isRefreshing) {
+                MochiActivityIndicator(size = 18.dp, color = colors.accentBlue)
+            }
+            Text(
+                text = title,
+                color = colors.accentBlue,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+        MochiHorizontalDivider(
+            color = colors.separator,
+            thickness = 0.5.dp,
+            modifier = Modifier.padding(start = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun AcademicTermRow(
+    title: String,
+    value: String,
+    showDivider: Boolean
+) {
+    val colors = LocalWtsColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                color = colors.primaryText,
+                fontSize = 16.sp,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                color = colors.secondaryText,
+                fontSize = 14.sp,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (showDivider) {
+            MochiHorizontalDivider(
+                color = colors.separator,
+                thickness = 0.5.dp,
+                modifier = Modifier.padding(start = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun MineScreen(
     academicState: AcademicUiState,
     showerState: ShowerUiState,
@@ -162,7 +254,8 @@ fun MineScreen(
     onOpenHelpFeedback: () -> Unit,
     onOpenVersion: () -> Unit,
     onNavigateFromSearch: (List<AppRoute>, String?) -> Unit,
-    bottomBarPadding: PaddingValues
+    bottomBarPadding: PaddingValues,
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = LocalWtsColors.current
     val context = LocalContext.current
@@ -177,6 +270,15 @@ fun MineScreen(
 
     val searchMatches = remember(searchQuery) {
         MineSearchIndex.search(searchQuery)
+    }
+
+    var refreshAcademicToastPending by remember { mutableStateOf(false) }
+
+    LaunchedEffect(academicState.isRefreshingAll) {
+        if (!academicState.isRefreshingAll && refreshAcademicToastPending) {
+            refreshAcademicToastPending = false
+            onShowToast("教务数据已刷新")
+        }
     }
 
     fun closeSearchSmoothly() {
@@ -417,7 +519,7 @@ fun MineScreen(
                                     )
                                 }
                                 if (idx < searchHistory.lastIndex) {
-                                    HorizontalDivider(
+                                    MochiHorizontalDivider(
                                         color = colors.separator,
                                         thickness = 0.5.dp,
                                         modifier = Modifier.padding(start = 16.dp)
@@ -504,7 +606,7 @@ fun MineScreen(
                                 }
                             }
                             if (idx < searchMatches.lastIndex) {
-                                HorizontalDivider(
+                                MochiHorizontalDivider(
                                     color = colors.separator,
                                     thickness = 0.5.dp,
                                     modifier = Modifier.padding(start = 16.dp)
@@ -539,10 +641,10 @@ fun MineScreen(
                 // 账号管理入口
                 InsetGroupedSection {
                     InsetGroupedRow(
-                        title = "账号管理",
+                        title = MinePageRegistry.account.title,
                         subtitle = "$jwxtLabel · $quzhiLabel",
-                        icon = Icons.Rounded.Group,
-                        iconTint = colors.accentBlue,
+                        icon = MinePageRegistry.account.icon,
+                        iconTint = MinePageRegistry.account.iconTint?.invoke(colors) ?: colors.accentBlue,
                         iconInSoftTile = true,
                         showDivider = false,
                         onClick = onOpenAccountManagement
@@ -551,21 +653,18 @@ fun MineScreen(
 
                 // 课表与教务（带实时刷新进度与结果反馈弹窗）
                 InsetGroupedSection(title = "课表与教务") {
-                    InsetGroupedRow(
+                    AcademicRefreshRow(
                         title = if (academicState.isRefreshingAll) "正在同步教务数据…" else "刷新教务数据",
-                        titleColor = colors.accentBlue,
-                        icon = Icons.Rounded.Refresh,
-                        iconTint = colors.accentBlue,
-                        showChevron = false,
-                        onClick = if (!academicState.isRefreshingAll) onRefreshAcademicAll else null,
-                        trailing = if (academicState.isRefreshingAll) {
-                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
-                        } else null
+                        isRefreshing = academicState.isRefreshingAll,
+                        onClick = {
+                            refreshAcademicToastPending = true
+                            onRefreshAcademicAll()
+                        }
                     )
-                    InsetGroupedRow(
+                    AcademicTermRow(
                         title = "本学期",
                         value = academicState.timetable?.let { "${it.term} · ${it.totalWeeks} 周" } ?: "未同步",
-                        showChevron = false
+                        showDivider = true
                     )
                     InsetGroupedRow(
                         title = "上次更新",
@@ -578,21 +677,21 @@ fun MineScreen(
                 // 更多设置
                 InsetGroupedSection(title = "更多") {
                     InsetGroupedRow(
-                        title = "详细设置",
-                        icon = Icons.Rounded.Settings,
-                        iconTint = colors.accentBlue,
+                        title = MinePageRegistry.settings.title,
+                        icon = MinePageRegistry.settings.icon,
+                        iconTint = MinePageRegistry.settings.iconTint?.invoke(colors) ?: colors.accentBlue,
                         onClick = onOpenDetailedSettings
                     )
                     InsetGroupedRow(
-                        title = "帮助与反馈",
-                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        iconTint = colors.accentBlue,
+                        title = MinePageRegistry.help.title,
+                        icon = MinePageRegistry.help.icon,
+                        iconTint = MinePageRegistry.help.iconTint?.invoke(colors) ?: colors.accentBlue,
                         onClick = onOpenHelpFeedback
                     )
                     InsetGroupedRow(
-                        title = "关于上了个学",
-                        icon = Icons.Rounded.Info,
-                        iconTint = colors.accentBlue,
+                        title = MinePageRegistry.about.title,
+                        icon = MinePageRegistry.about.icon,
+                        iconTint = MinePageRegistry.about.iconTint?.invoke(colors) ?: colors.accentBlue,
                         showDivider = false,
                         onClick = onOpenVersion,
                         trailing = {
@@ -640,12 +739,14 @@ fun AccountManagementScreen(
     val scrollState = rememberScrollState()
     var showRoomDialog by remember { mutableStateOf(false) }
     var roomDraft by remember { mutableStateOf("") }
+    var showLogoutJwxtConfirm by remember { mutableStateOf(false) }
+    var showLogoutQuzhiConfirm by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "账号管理", onBack = onBack)
+        IosGlassTopBar(title = MinePageRegistry.account.title, onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -653,8 +754,8 @@ fun AccountManagementScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            InsetGroupedSection(title = "教务系统（广西制造工程职业技术学院）") {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("acct_jwxt", scrollState)) {
+            InsetGroupedSection(title = AccountRegistry.jwxt.title) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AccountRegistry.jwxt.uiAnchor, scrollState)) {
                     Column {
                         if (academicState.isLoggedIn) {
                             InsetGroupedRow(
@@ -672,7 +773,7 @@ fun AccountManagementScreen(
                                 iconTint = colors.accentRed,
                                 showChevron = false,
                                 showDivider = false,
-                                onClick = onLogoutJwxt
+                                onClick = { showLogoutJwxtConfirm = true }
                             )
                         } else {
                             InsetGroupedRow(
@@ -688,8 +789,8 @@ fun AccountManagementScreen(
                 }
             }
 
-            InsetGroupedSection(title = "洗刷刷（趣智校园）") {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("acct_quzhi", scrollState)) {
+            InsetGroupedSection(title = AccountRegistry.quzhi.title) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AccountRegistry.quzhi.uiAnchor, scrollState)) {
                     Column {
                         if (showerState.isLoggedIn) {
                             InsetGroupedRow(
@@ -706,7 +807,7 @@ fun AccountManagementScreen(
                                 iconTint = colors.accentRed,
                                 showChevron = false,
                                 showDivider = false,
-                                onClick = onLogoutQuzhi
+                                onClick = { showLogoutQuzhiConfirm = true }
                             )
                         } else {
                             InsetGroupedRow(
@@ -724,7 +825,7 @@ fun AccountManagementScreen(
 
             InsetGroupedSection(title = "缴费一卡通账号") {
                 InsetGroupedRow(
-                    title = "查询方式",
+                    title = AccountRegistry.ecardMode.title,
                     value = if (ecardState.queryMode == EcardQueryMode.PUBLIC) "免登录" else "登录查询",
                     onClick = onOpenEcardMode
                 )
@@ -735,9 +836,9 @@ fun AccountManagementScreen(
                         showChevron = false
                     )
                 }
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("acct_ecard_room", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AccountRegistry.ecardRoom.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = "宿舍号",
+                        title = AccountRegistry.ecardRoom.title,
                         value = ecardState.roomNo.ifEmpty { "未设置" },
                         showDivider = false,
                         onClick = {
@@ -752,34 +853,78 @@ fun AccountManagementScreen(
     }
 
     if (showRoomDialog) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showRoomDialog = false },
-            title = { Text("修改宿舍号", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
-                    OutlinedTextField(
-                        value = roomDraft,
-                        onValueChange = { roomDraft = it },
-                        placeholder = { Text("如 1-101") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
+            title = "修改宿舍号",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "保存并查询",
+                    role = MochiDialogActionRole.Primary,
+                    enabled = roomDraft.isNotBlank(),
                     onClick = {
                         val r = roomDraft.trim()
                         showRoomDialog = false
                         if (r.isNotEmpty()) onUpdateEcardRoom(r)
-                    },
-                    enabled = roomDraft.isNotBlank()
-                ) { Text("保存并查询") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRoomDialog = false }) { Text("取消") }
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            ),
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("请输入宿舍楼栋与房间号，例如 1-101", fontSize = 13.sp, color = colors.secondaryText)
+                    MochiTextField(
+                        value = roomDraft,
+                        onValueChange = { roomDraft = it },
+                        placeholder = "如 1-101",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
+        )
+    }
+
+    if (showLogoutJwxtConfirm) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showLogoutJwxtConfirm = false },
+            title = "退出教务账号",
+            message = "退出后课表、成绩与考试安排会保留，重新登录需再次输入学号和密码，确定退出吗？",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "退出",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showLogoutJwxtConfirm = false
+                        onLogoutJwxt()
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
+        )
+    }
+
+    if (showLogoutQuzhiConfirm) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showLogoutQuzhiConfirm = false },
+            title = "退出趣智校园账号",
+            message = "退出后需重新登录才能查看余额、使用热水器与账单补扣，确定退出吗？",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "退出",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showLogoutQuzhiConfirm = false
+                        onLogoutQuzhi()
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
         )
     }
 }
@@ -792,7 +937,8 @@ fun DetailedSettingsScreen(
     state: AcademicUiState,
     showerState: ShowerUiState,
     ecardState: EcardUiState,
-    backdrop: Backdrop?,
+    backdrop: MochiBackdrop?,
+    onOpenTimetableAppearance: () -> Unit,
     onOpenLevelCardSettings: () -> Unit,
     onOpenWidgetSettings: () -> Unit,
     onShowToast: (String) -> Unit,
@@ -812,7 +958,7 @@ fun DetailedSettingsScreen(
     var appearanceMenuExpanded by remember { mutableStateOf(false) }
     var appearanceAnchor by remember { mutableStateOf<Rect?>(null) }
     var settingsRootBounds by remember { mutableStateOf(Rect.Zero) }
-    val localBackdrop = rememberLayerBackdrop()
+    val localBackdrop = rememberMochiBackdrop()
     val scrollState = rememberScrollState()
 
     // 「用水状态通知」：Android 13+ 需要运行时授权，被拒后引导到系统设置
@@ -839,7 +985,7 @@ fun DetailedSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
+                .mochiBackdropSource(localBackdrop)
         ) {
             IosGlassTopBar(title = "详细设置", onBack = onBack)
             Column(
@@ -849,157 +995,167 @@ fun DetailedSettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                InsetGroupedSection(title = "课表设置") {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_first_week", scrollState)) {
-                        InsetGroupedRow(
-                            title = "第一周周一",
-                            value = firstMondayValue,
-                            icon = Icons.Rounded.CalendarToday,
-                            iconTint = colors.accentBlue,
-                            showDivider = false,
-                            onClick = if (currentMonday != null) {
-                                { showFirstMondayDialog = true }
-                            } else null
-                        )
-                    }
-                }
+                DetailedSettingsRegistry.sections.forEach { section ->
+                    InsetGroupedSection(title = section.title, footer = section.footer) {
+                        section.items.forEachIndexed { index, item ->
+                            val isLastStandardRow = index == section.items.lastIndex
+                            val hasNotifyExtraRow = item.id == DetailedSettingId.NOTIFY && !notifyGranted
+                            val showDivider = !isLastStandardRow || hasNotifyExtraRow
+                            val iconTint = item.iconTint(colors)
+                            var rowModifier = Modifier
+                                .fillMaxWidth()
+                                .mineSearchTarget(item.id.key, scrollState)
+                            if (item.id == DetailedSettingId.APPEARANCE) {
+                                rowModifier = rowModifier.onGloballyPositioned { appearanceAnchor = it.boundsInRoot() }
+                            }
+                            Box(modifier = rowModifier) {
+                                when (item.id) {
+                                    DetailedSettingId.FIRST_WEEK -> InsetGroupedRow(
+                                        title = item.title,
+                                        value = firstMondayValue,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showDivider = showDivider,
+                                        onClick = if (currentMonday != null) {
+                                            { showFirstMondayDialog = true }
+                                        } else null
+                                    )
 
-                InsetGroupedSection(
-                    title = "打开时静默刷新",
-                    footer = "关闭后只能手动刷新"
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_timetable", scrollState)) {
-                        InsetGroupedRow(
-                            title = "教务课程表",
-                            icon = Icons.Rounded.CalendarMonth,
-                            iconTint = colors.accentBlue,
-                            showChevron = false,
-                            trailing = {
-                                IosSwitch(
-                                    checked = state.silentRefresh,
-                                    onCheckedChange = { academicStore.setSilentRefresh(it) }
-                                )
-                            }
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_balance", scrollState)) {
-                        InsetGroupedRow(
-                            title = "趣智校园余额",
-                            icon = Icons.Rounded.WaterDrop,
-                            iconTint = colors.accentBlue,
-                            showChevron = false,
-                            trailing = {
-                                IosSwitch(
-                                    checked = showerState.silentRefreshBalance,
-                                    onCheckedChange = { showerStore.setSilentRefreshBalance(it) }
-                                )
-                            }
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_silent_electricity", scrollState)) {
-                        InsetGroupedRow(
-                            title = "宿舍电费",
-                            icon = WtsIcons.Bolt,
-                            iconTint = colors.accentBlue,
-                            showChevron = false,
-                            showDivider = false,
-                            trailing = {
-                                IosSwitch(
-                                    checked = ecardState.silentRefreshEnabled,
-                                    onCheckedChange = { checked ->
-                                        ecardStore.setSilentRefreshEnabled(checked)
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
+                                    DetailedSettingId.SILENT_TIMETABLE -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        trailing = {
+                                            IosSwitch(
+                                                checked = state.silentRefresh,
+                                                onCheckedChange = { academicStore.setSilentRefresh(it) }
+                                            )
+                                        }
+                                    )
 
-                InsetGroupedSection(title = "外观与个性化") {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_appearance", scrollState).onGloballyPositioned { appearanceAnchor = it.boundsInRoot() }) {
-                        InsetGroupedRow(
-                            title = "外观主题",
-                            icon = Icons.Rounded.Contrast,
-                            iconTint = colors.accentBlue,
-                            showChevron = false,
-                            onClick = { appearanceMenuExpanded = !appearanceMenuExpanded },
-                            trailing = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { appearanceMenuExpanded = !appearanceMenuExpanded }
-                                ) {
-                                    Text(state.appearance.label, color = colors.secondaryText, fontSize = 15.sp)
-                                    Spacer(Modifier.width(2.dp))
-                                    Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                    DetailedSettingId.SILENT_BALANCE -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        trailing = {
+                                            IosSwitch(
+                                                checked = showerState.silentRefreshBalance,
+                                                onCheckedChange = { showerStore.setSilentRefreshBalance(it) }
+                                            )
+                                        }
+                                    )
+
+                                    DetailedSettingId.SILENT_ELECTRICITY -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        trailing = {
+                                            IosSwitch(
+                                                checked = ecardState.silentRefreshEnabled,
+                                                onCheckedChange = { checked ->
+                                                    ecardStore.setSilentRefreshEnabled(checked)
+                                                }
+                                            )
+                                        }
+                                    )
+
+                                    DetailedSettingId.APPEARANCE -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        onClick = { appearanceMenuExpanded = !appearanceMenuExpanded },
+                                        trailing = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.clickable { appearanceMenuExpanded = !appearanceMenuExpanded }
+                                            ) {
+                                                Text(state.appearance.label, color = colors.secondaryText, fontSize = 15.sp)
+                                                Spacer(Modifier.width(2.dp))
+                                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    )
+
+                                    DetailedSettingId.TREND -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        trailing = {
+                                            IosSwitch(
+                                                checked = showerState.showSpendingTrend,
+                                                onCheckedChange = { showerStore.setShowSpendingTrend(it) }
+                                            )
+                                        }
+                                    )
+
+                                    DetailedSettingId.TIMETABLE_APPEARANCE -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showDivider = showDivider,
+                                        onClick = onOpenTimetableAppearance
+                                    )
+
+                                    DetailedSettingId.LEVEL_CARD -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showDivider = showDivider,
+                                        onClick = onOpenLevelCardSettings
+                                    )
+
+                                    DetailedSettingId.WIDGETS -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showDivider = showDivider,
+                                        onClick = onOpenWidgetSettings
+                                    )
+
+                                    DetailedSettingId.NOTIFY -> InsetGroupedRow(
+                                        title = item.title,
+                                        icon = item.icon,
+                                        iconTint = iconTint,
+                                        showChevron = false,
+                                        showDivider = showDivider,
+                                        trailing = {
+                                            IosSwitch(
+                                                checked = showerState.notifyEnabled,
+                                                onCheckedChange = { checked ->
+                                                    when {
+                                                        !checked -> showerStore.setNotifyEnabled(false)
+                                                        notifyGranted -> showerStore.setNotifyEnabled(true)
+                                                        else -> notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    )
                                 }
                             }
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_trend", scrollState)) {
-                        InsetGroupedRow(
-                            title = "显示洗浴消费趋势",
-                            showChevron = false,
-                            trailing = {
-                                IosSwitch(
-                                    checked = showerState.showSpendingTrend,
-                                    onCheckedChange = { showerStore.setShowSpendingTrend(it) }
-                                )
-                            }
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_level_card", scrollState)) {
-                        InsetGroupedRow(
-                            title = "学生等级卡",
-                            icon = WtsIcons.PersonCard,
-                            iconTint = colors.accentBlue,
-                            onClick = onOpenLevelCardSettings
-                        )
-                    }
-                    InsetGroupedRow(
-                        title = "小组件",
-                        icon = WtsIcons.Grid2x2,
-                        iconTint = colors.accentBlue,
-                        showDivider = false,
-                        onClick = onOpenWidgetSettings
-                    )
-                }
-
-                InsetGroupedSection(
-                    title = "通知",
-                    footer = "关闭后用水期间不再显示通知栏计时与「停止用水」按钮，App 退到后台时可能被系统回收。"
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("set_notify", scrollState)) {
-                        InsetGroupedRow(
-                            title = "用水状态通知",
-                            icon = Icons.Rounded.Notifications,
-                            iconTint = colors.accentRed,
-                            showChevron = false,
-                            showDivider = !notifyGranted,
-                            trailing = {
-                                IosSwitch(
-                                    checked = showerState.notifyEnabled,
-                                    onCheckedChange = { checked ->
-                                        when {
-                                            !checked -> showerStore.setNotifyEnabled(false)
-                                            notifyGranted -> showerStore.setNotifyEnabled(true)
-                                            else -> notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
+                            if (hasNotifyExtraRow) {
+                                InsetGroupedRow(
+                                    title = "前往系统设置开启通知",
+                                    showDivider = false,
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        )
                                     }
                                 )
                             }
-                        )
-                    }
-                    if (!notifyGranted) {
-                        InsetGroupedRow(
-                            title = "前往系统设置开启通知",
-                            showDivider = false,
-                            onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                )
-                            }
-                        )
+                        }
                     }
                 }
 
@@ -1033,10 +1189,24 @@ fun DetailedSettingsScreen(
         var useAuto by remember(showFirstMondayDialog) { mutableStateOf(state.isFirstMondayAuto) }
         var selection by remember(showFirstMondayDialog) { mutableStateOf(currentMonday) }
 
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showFirstMondayDialog = false },
-            title = { Text("学期第一周", fontWeight = FontWeight.Bold) },
-            text = {
+            title = "学期第一周",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "完成",
+                    role = MochiDialogActionRole.Primary,
+                    onClick = {
+                        if (useAuto) academicStore.resetFirstMondayToAuto()
+                        else academicStore.updateFirstMonday(selection)
+                        showFirstMondayDialog = false
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            ),
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier
@@ -1064,7 +1234,7 @@ fun DetailedSettingsScreen(
                         )
                     }
 
-                    HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                    MochiHorizontalDivider(color = colors.separator, thickness = 0.5.dp)
 
                     Row(
                         modifier = Modifier
@@ -1110,16 +1280,6 @@ fun DetailedSettingsScreen(
                         lineHeight = 17.sp
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (useAuto) academicStore.resetFirstMondayToAuto()
-                    else academicStore.updateFirstMonday(selection)
-                    showFirstMondayDialog = false
-                }) { Text("完成", fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFirstMondayDialog = false }) { Text("取消") }
             }
         )
     }
@@ -1137,7 +1297,7 @@ fun HelpFeedbackScreen(
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "帮助与反馈", onBack = onBack)
+        IosGlassTopBar(title = MinePageRegistry.help.title, onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1147,19 +1307,19 @@ fun HelpFeedbackScreen(
             InsetGroupedSection(
                 footer = "遇到问题时，可先进入「运行日志」导出脱敏日志文件，再通过「联系我们」发送给开发者排查。"
             ) {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("help_logs")) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(HelpRegistry.logs.uiAnchor)) {
                     InsetGroupedRow(
-                        title = "运行日志",
+                        title = HelpRegistry.logs.title,
                         titleColor = colors.accentBlue,
-                        icon = Icons.Rounded.Description,
-                        iconTint = colors.accentBlue,
+                        icon = HelpRegistry.logs.icon,
+                        iconTint = HelpRegistry.logs.iconTint?.invoke(colors) ?: colors.accentBlue,
                         onClick = onOpenLogs
                     )
                 }
                 InsetGroupedRow(
-                    title = "联系我们",
-                    icon = Icons.Rounded.MailOutline,
-                    iconTint = colors.accentBlue,
+                    title = HelpRegistry.contact.title,
+                    icon = HelpRegistry.contact.icon,
+                    iconTint = HelpRegistry.contact.iconTint?.invoke(colors) ?: colors.accentBlue,
                     showDivider = false,
                     onClick = onOpenContactUs
                 )
@@ -1181,7 +1341,7 @@ fun ContactUsScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "联系我们", onBack = onBack)
+        IosGlassTopBar(title = HelpRegistry.contact.title, onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1190,20 +1350,20 @@ fun ContactUsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
+            MochiSurface(
+                shape = MochiRoundedRectangle(24.dp),
                 color = colors.cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .mineSearchTarget("contact_wechat", scrollState)
+                        .mineSearchTarget(ContactRegistry.wechat.uiAnchor, scrollState)
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("微信联系作者", color = colors.primaryText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(ContactRegistry.wechat.title, color = colors.primaryText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     AsyncImage(
                         model = qrUrl,
                         contentDescription = "微信二维码",
@@ -1216,13 +1376,13 @@ fun ContactUsScreen(onBack: () -> Unit) {
                 }
             }
 
-            InsetGroupedSection(title = "电子邮箱") {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("contact_email", scrollState)) {
+            InsetGroupedSection(title = ContactRegistry.email.title) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(ContactRegistry.email.uiAnchor, scrollState)) {
                     InsetGroupedRow(
                         title = email,
                         subtitle = "点击直接调起系统邮件发送",
-                        icon = Icons.Rounded.Email,
-                        iconTint = colors.accentBlue,
+                        icon = ContactRegistry.email.icon,
+                        iconTint = ContactRegistry.email.iconTint?.invoke(colors) ?: colors.accentBlue,
                         showDivider = false,
                         onClick = {
                             val intent = Intent(Intent.ACTION_SENDTO).apply {
@@ -1279,7 +1439,7 @@ fun VersionScreen(
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "关于上了个学", onBack = onBack)
+        IosGlassTopBar(title = MinePageRegistry.about.title, onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1289,7 +1449,7 @@ fun VersionScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // 顶部应用图标卡片
-            Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+            MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1311,26 +1471,26 @@ fun VersionScreen(
             // 应用信息
             InsetGroupedSection(title = "应用信息") {
                 InsetGroupedRow(title = "作者", value = "TTan", showChevron = false)
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("about_version", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AboutRegistry.version.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = "当前版本",
+                        title = AboutRegistry.version.title,
                         value = "v${BuildConfig.VERSION_NAME}",
                         showChevron = false
                     )
                 }
                 InsetGroupedRow(
-                    title = "功能介绍",
+                    title = AboutRegistry.featureIntro.title,
                     showChevron = true,
                     onClick = onOpenFeatureIntro
                 )
                 InsetGroupedRow(
-                    title = "隐私说明",
+                    title = AboutRegistry.privacy.title,
                     showChevron = true,
                     onClick = onOpenPrivacy
                 )
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("about_star", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AboutRegistry.star.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = "为 App 点颗星",
+                        title = AboutRegistry.star.title,
                         showChevron = true,
                         showDivider = false,
                         onClick = {
@@ -1344,14 +1504,14 @@ fun VersionScreen(
 
             // 检查更新按钮卡片
             InsetGroupedSection(
-                footer = statusText ?: "通过 GitHub Releases 检测新版本，发现新版本后可直接下载 APK 安装更新。"
+                footer = statusText
             ) {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("about_check_update", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(AboutRegistry.checkUpdate.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = "检查更新",
+                        title = AboutRegistry.checkUpdate.title,
                         titleColor = colors.accentBlue,
-                        icon = WtsIcons.Sync,
-                        iconTint = colors.accentBlue,
+                        icon = AboutRegistry.checkUpdate.icon,
+                        iconTint = AboutRegistry.checkUpdate.iconTint?.invoke(colors) ?: colors.accentBlue,
                         showChevron = false,
                         showDivider = false,
                         onClick = if (!checking && !downloading) {
@@ -1376,27 +1536,27 @@ fun VersionScreen(
                             }
                         } else null,
                         trailing = if (checking) {
-                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                            { MochiActivityIndicator(size = 18.dp, color = colors.accentBlue) }
                         } else null
                     )
                 }
             }
 
             result?.takeIf { it.hasUpdate }?.let { update ->
-                Surface(shape = RoundedCornerShape(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                MochiSurface(shape = MochiRoundedRectangle(24.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("发现新版本 v${update.latestVersion}", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         if (update.releaseNotes.isNotBlank()) {
                             Text(update.releaseNotes, color = colors.secondaryText, fontSize = 13.sp)
                         }
                         if (downloading) {
-                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                            MochiProgressBar(progress = progress, color = colors.accentBlue, modifier = Modifier.fillMaxWidth())
                             Text(
                                 text = "正在通过${downloadSourceLabel}下载 ${(progress * 100).toInt()}%…",
                                 color = colors.secondaryText,
                                 fontSize = 12.sp
                             )
-                            OutlinedButton(
+                            MochiButton(
                                 onClick = {
                                     downloadJob?.cancel()
                                     downloadJob = null
@@ -1405,7 +1565,9 @@ fun VersionScreen(
                                     progress = 0f
                                     statusText = "已取消更新，未完成的安装包缓存已清理"
                                 },
-                                shape = CircleShape,
+                                style = MochiButtonStyle.Outlined,
+                                colors = MochiButtonDefaults.colors(MochiButtonStyle.Outlined)
+                                    .copy(content = colors.accentRed),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("取消更新", color = colors.accentRed)
@@ -1434,9 +1596,8 @@ fun VersionScreen(
                                 }
                             }
 
-                            Button(
+                            MochiButton(
                                 onClick = { startDownload(GitHubUpdater.OSS_MIRROR_1_URL, "国内高速更新 1") },
-                                shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null)
@@ -1445,9 +1606,9 @@ fun VersionScreen(
                             }
 
                             if (!update.apkDownloadUrl.isNullOrEmpty()) {
-                                OutlinedButton(
+                                MochiButton(
                                     onClick = { startDownload(update.apkDownloadUrl, "GitHub 更新") },
-                                    shape = CircleShape,
+                                    style = MochiButtonStyle.Outlined,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null)
@@ -1455,13 +1616,13 @@ fun VersionScreen(
                                     Text("GitHub 更新")
                                 }
                             } else {
-                                OutlinedButton(
+                                MochiButton(
                                     onClick = {
                                         runCatching {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
                                         }
                                     },
-                                    shape = CircleShape,
+                                    style = MochiButtonStyle.Outlined,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text("前往 GitHub Release 页面")
@@ -1596,7 +1757,7 @@ private fun PrivacyItemRow(title: String, detail: String, showDivider: Boolean) 
         )
     }
     if (showDivider) {
-        HorizontalDivider(
+        MochiHorizontalDivider(
             color = colors.separator,
             thickness = 0.5.dp,
             modifier = Modifier.padding(start = 16.dp)
@@ -1658,7 +1819,7 @@ fun FeatureIntroListScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                        MochiActivityIndicator(size = 28.dp, color = colors.accentBlue)
                         Text("正在加载更新记录…", color = colors.secondaryText, fontSize = 14.sp)
                     }
                 }
@@ -1670,7 +1831,7 @@ fun FeatureIntroListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(errorMessage.orEmpty(), color = colors.secondaryText, fontSize = 14.sp)
-                        Button(onClick = { loadHistory() }, shape = CircleShape) {
+                        MochiButton(onClick = { loadHistory() }) {
                             Text("重试")
                         }
                     }
@@ -1721,8 +1882,8 @@ fun FeatureIntroDetailScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
+            MochiSurface(
+                shape = MochiRoundedRectangle(22.dp),
                 color = colors.cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1747,7 +1908,7 @@ fun FeatureIntroDetailScreen(
                             )
                         }
                     }
-                    HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                    MochiHorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                     Text(
                         text = item.notes.ifBlank { "该版本暂无更新说明" },
                         color = if (item.notes.isBlank()) colors.secondaryText else colors.primaryText,

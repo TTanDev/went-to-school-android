@@ -41,8 +41,10 @@ import androidx.glance.unit.ColorProvider
 import com.ttandev.wenttoschool.MainActivity
 import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.ClassSlot
+import com.ttandev.wenttoschool.academic.CourseCustomizationStore
 import com.ttandev.wenttoschool.academic.PeriodSchedule
 import com.ttandev.wenttoschool.academic.Timetable
+import com.ttandev.wenttoschool.academic.withCustomization
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalTime
@@ -60,6 +62,7 @@ class CourseGlanceWidget : GlanceAppWidget() {
         val timetable = prefs.getString("timetable_json", null)?.let {
             runCatching { json.decodeFromString<Timetable>(it) }.getOrNull()
         }
+        val customizations = CourseCustomizationStore.loadFromPrefs(prefs)
 
         val nowTime = LocalTime.now()
         val isTomorrow = nowTime.hour >= 23
@@ -73,6 +76,7 @@ class CourseGlanceWidget : GlanceAppWidget() {
             ?.slotsInWeek(week)
             ?.filter { it.day == dow }
             ?.sortedBy { it.startPeriod }
+            ?.map { it.withCustomization(customizations[it.name]) }
             .orEmpty()
 
         val remaining = items.filter { slot ->
@@ -413,6 +417,7 @@ class CourseMediumGlanceWidget : GlanceAppWidget() {
         val timetable = prefs.getString("timetable_json", null)?.let {
             runCatching { json.decodeFromString<Timetable>(it) }.getOrNull()
         }
+        val customizations = CourseCustomizationStore.loadFromPrefs(prefs)
 
         val nowTime = LocalTime.now()
         val isTomorrow = nowTime.hour >= 23
@@ -427,6 +432,7 @@ class CourseMediumGlanceWidget : GlanceAppWidget() {
             ?.slotsInWeek(rawWeek)
             ?.filter { it.day == dow }
             ?.sortedBy { it.startPeriod }
+            ?.map { it.withCustomization(customizations[it.name]) }
             .orEmpty()
             .take(5)
 

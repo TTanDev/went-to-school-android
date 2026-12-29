@@ -56,18 +56,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import java.io.File
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,8 +99,21 @@ import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.theme.IosGlassTopBar
 import com.ttandev.wenttoschool.ui.theme.LiquidGlassPill
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiCheckbox
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -188,20 +191,20 @@ fun JwxtLoginScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text("广西制造工程职业技术学院 · 青果教务", color = colors.secondaryText, fontSize = 14.sp)
-                    OutlinedTextField(
+                    MochiTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("学号") },
+                        placeholder = "学号",
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
+                        MochiTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("教务密码") },
+                            placeholder = "教务密码",
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            secure = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -213,12 +216,13 @@ fun JwxtLoginScreen(
                                     if (!rememberPassword) academicStore.clearRememberedCredential()
                                 }
                         ) {
-                            Checkbox(
+                            MochiCheckbox(
                                 checked = rememberPassword,
                                 onCheckedChange = { checked ->
                                     rememberPassword = checked
                                     if (!checked) academicStore.clearRememberedCredential()
-                                }
+                                },
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "记住密码",
@@ -261,7 +265,7 @@ fun JwxtLoginScreen(
                     }
                     error?.let { Text(it, color = colors.accentRed, fontSize = 13.sp) }
                     Spacer(Modifier.height(6.dp))
-                    Button(
+                    MochiButton(
                         onClick = {
                             focusManager.clearFocus()
                             keyboardController?.hide()
@@ -302,8 +306,7 @@ fun JwxtLoginScreen(
                             }
                         },
                         enabled = !loading && username.isNotBlank() && password.isNotBlank(),
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("登录并同步课表", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -786,19 +789,17 @@ fun QuzhiLoginScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(selected = mode == 0, onClick = { mode = 0 }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
-                            Text("密码登录")
-                        }
-                        SegmentedButton(selected = mode == 1, onClick = { mode = 1 }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
-                            Text("验证码登录")
-                        }
-                    }
+                    MochiSegmentedControl(
+                        selectedIndex = mode,
+                        onSelect = { mode = it },
+                        items = persistentListOf("密码登录", "验证码登录"),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    OutlinedTextField(
+                    MochiTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("手机号") },
+                        placeholder = "手机号",
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier
@@ -807,12 +808,12 @@ fun QuzhiLoginScreen(
                     )
 
                     if (mode == 0) {
-                        OutlinedTextField(
+                        MochiTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("密码") },
+                            placeholder = "密码",
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            secure = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -821,9 +822,10 @@ fun QuzhiLoginScreen(
                                 .fillMaxWidth()
                                 .clickable { rememberPassword = !rememberPassword }
                         ) {
-                            Checkbox(
+                            MochiCheckbox(
                                 checked = rememberPassword,
-                                onCheckedChange = { rememberPassword = it }
+                                onCheckedChange = { rememberPassword = it },
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "记住密码",
@@ -837,17 +839,17 @@ fun QuzhiLoginScreen(
                             verticalAlignment = Alignment.Bottom,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedTextField(
+                            MochiTextField(
                                 value = smsCode,
                                 onValueChange = { smsCode = it },
-                                label = { Text("短信验证码") },
+                                placeholder = "短信验证码",
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier
                                     .weight(1f)
                                     .semantics { contentType = ContentType.SmsOtpCode }
                             )
-                            Button(
+                            MochiButton(
                                 onClick = {
                                     error = null
                                     scope.launch {
@@ -857,13 +859,10 @@ fun QuzhiLoginScreen(
                                     }
                                 },
                                 enabled = phone.length == 11,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accentBlue,
-                                    contentColor = Color.White,
-                                    disabledContainerColor = colors.secondaryText.copy(alpha = 0.16f),
-                                    disabledContentColor = colors.secondaryText
-                                ),
+                                style = MochiButtonStyle.Filled,
+                                colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled)
+                                    .copy(container = colors.accentBlue, content = Color.White),
+                                cornerRadius = 14.dp,
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
                                 modifier = Modifier
                                     .padding(top = 8.dp)
@@ -875,7 +874,7 @@ fun QuzhiLoginScreen(
                     info?.let { Text(it, color = colors.accentGreen, fontSize = 13.sp) }
                     error?.let { Text(it, color = colors.accentRed, fontSize = 13.sp) }
 
-                    Button(
+                    MochiButton(
                         onClick = {
                             focusManager.clearFocus()
                             keyboardController?.hide()
@@ -915,8 +914,7 @@ fun QuzhiLoginScreen(
                             }
                         },
                         enabled = !loading && phone.length == 11 && (if (mode == 0) password.isNotBlank() else smsCode.isNotBlank()),
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("登录", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -934,6 +932,7 @@ fun LogScreen(onBack: () -> Unit) {
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     var filterIndex by remember { mutableIntStateOf(0) } // 0: 全部, 1: 警告, 2: 错误
     var searchText by remember { mutableStateOf("") }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val filterLabels = remember { listOf("全部", "警告", "错误") }
     val visibleEntries = remember(entries, filterIndex, searchText) {
@@ -996,22 +995,11 @@ fun LogScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             filterLabels.forEachIndexed { idx, label ->
-                val active = filterIndex == idx
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (active) colors.accentBlue else colors.cardBackground)
-                        .clickable { filterIndex = idx }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) Color.White else colors.secondaryText,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                }
+                MochiChip(
+                    label = label,
+                    selected = filterIndex == idx,
+                    onClick = { filterIndex = idx }
+                )
             }
             Spacer(Modifier.weight(1f))
             if (entries.isNotEmpty()) {
@@ -1022,31 +1010,26 @@ fun LogScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable { AppLog.clear() }
+                        .clickable { showClearConfirm = true }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
 
         // 搜索框
-        OutlinedTextField(
+        MochiTextField(
             value = searchText,
             onValueChange = { searchText = it },
-            placeholder = { Text("搜索日志内容", fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            trailingIcon = if (searchText.isNotEmpty()) {
-                {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "清除搜索",
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { searchText = "" }
-                    )
-                }
-            } else null,
+            placeholder = "搜索日志内容",
+            leading = {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
@@ -1079,7 +1062,7 @@ fun LogScreen(onBack: () -> Unit) {
                         LogLevel.WARN -> colors.accentOrange
                         LogLevel.ERROR -> colors.accentRed
                     }
-                    Surface(shape = RoundedCornerShape(14.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
+                    MochiSurface(shape = MochiRoundedRectangle(14.dp), color = colors.cardBackground, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(timeFmt.format(Date(entry.timestamp)), color = colors.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -1094,5 +1077,26 @@ fun LogScreen(onBack: () -> Unit) {
                 item { Spacer(Modifier.height(100.dp)) }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showClearConfirm = false },
+            title = "清空运行日志",
+            message = "清空后无法恢复，确定要删除全部日志吗？",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "清空",
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showClearConfirm = false
+                        AppLog.clear()
+                    }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
+        )
     }
 }

@@ -1,5 +1,12 @@
 # Changelog (Developer)
 
+## v1.7.0 (versionCode 17) - 2026-12-29
+- **Mochi Compose 0.8.0 组件迁移**: 接入 `mochi-compose` / `mochi-ios` / `mochi-icons`，新增 `MochiCompat.kt` 兼容层；`MainActivity` 改用 `mochiEnableEdgeToEdge()`，全局交互组件迁移至 Mochi（按钮、输入框、弹窗、分段控件、Chip、ActivityIndicator、RefreshIndicator、TabBar、Toast、液态玻璃背景 `rememberMochiBackdrop` / `mochiBackdropSource`），统一各页面视觉与动效；AndroidManifest 增加 `adjustResize`。
+- **课程外观自定义**: 新增 `CourseCustomization` 与 `CourseCustomizationStore`（`course_customizations_json`，按原教室 `roomAliases` 存储并兼容旧版 `roomName`）；新增 `TimetableAppearanceScreen`（课程外观设置页与 `CourseCustomizationSheet` 分页半屏弹窗：备注 / 颜色，圆盘 HSV 调色器 / 7×7 格子调色器，高度自适应且内容超出才可滚动）；课表与桌面小组件同步应用自定义颜色、课名与教室备注，浅色配色自动使用深色文字。
+- **我的页注册表与搜索扩展**: 新增 `DetailedSettingsRegistry`、`MineRegistry`（页面 / 账号 / 等级卡 / 小组件 / 帮助 / 联系 / 关于注册表），`MineSearch.entries` 改由注册表统一生成并覆盖整个「我的」页；`MineScreen`、`StudentLevelCard`、`WidgetSettingsScreen` 的标题、图标、路由与搜索锚点复用注册表。
+- **刷新反馈与日志确认**: 教务数据、成绩、考试、课表、消费趋势、宿舍电费等刷新操作补充 Toast 提示；日志清空前改为二次确认弹窗；生活页支持 Mochi 下拉刷新与过度滚动效果。
+- **旧版问题修复**: 修复「我的 → 课表与教务 → 本学期」内容被截断的问题（单行自适应且右对齐）；修复未登录时宿舍电费卡片说明文案被截断的问题（允许两行换行）。
+
 ## v1.6.3 (versionCode 16) - 2026-12-26
 - **节日提醒（8 个节日）**: 新增 `ui/screens/GreetingPrompt.kt`（`Festival` 枚举 + `FestivalCalendar` 2024–2060 日期表 + `GreetingPromptStore` 统一状态机 + `GreetingCardDialog` 通用弹窗）。日期表与 iOS 同源：春节/元宵/端午/中秋取自系统中国历且闰月不计入，清明/冬至按太阳视黄经 15°/270° 的交节时刻落在北京时间哪一天，已用高精度星历逐年复核。节日无需登录、按「节日 + 自然年」弹出即记已读；生日祝福逻辑原样保留（学号 + 自然年、关闭时记已读、2/29 补 2/28）；同一天同时命中时生日优先，关闭后再判定一次。节日卡按 9:16 全幅 312×555，文案一句一行并保留「— 上了个学 App」落款；8 张底图压缩为 JPEG（935×1665，合计约 3 MB）。
 - **抠图模型随包内置**: MobileSAM ONNX 模型（`mobile_sam_image_encoder.onnx` / `sam_mask_decoder_single.onnx`，约 43 MB）内置于 `app/src/main/assets/mobilesam/`，`MobileSAMOnnxEngine` 改为从 assets 读入字节创建 `OrtSession`；移除 OSS + GitHub 下载流程与下载阶段视图，设置页「清除本地抠图模型」入口一并移除；`MobileSAMModel.removeLegacyDownloadedModel()` 在 App 启动时清理旧版从云端拉取的 `filesDir/mobilesam`、staging 目录与缓存 zip。

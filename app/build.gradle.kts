@@ -21,8 +21,8 @@ android {
     applicationId = "com.ttandev.wenttoschool"
     minSdk = 29
     targetSdk = 36
-    versionCode = 16
-    versionName = "1.6.3"
+    versionCode = 17
+    versionName = "1.7.0"
     // 真实手机只有 ARM64，去掉 32 位与 x86 原生库可大幅缩小 APK
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -98,6 +98,9 @@ dependencies {
   implementation("androidx.compose.material:material-icons-core")
   implementation(files("libs/material-icons-subset.jar"))
   implementation(libs.kyant.backdrop)
+  implementation(libs.mochi.compose)
+  implementation(libs.mochi.ios)
+  implementation(libs.mochi.icons)
 
   // Networking, Serialization, Images
   implementation(libs.okhttp)

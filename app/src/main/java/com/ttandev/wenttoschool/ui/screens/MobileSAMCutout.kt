@@ -38,13 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +86,13 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 
 // =====================================================================
 // 1. MobileSAM 模型（随包内置，不再从云端下载）
@@ -668,7 +670,8 @@ fun AvatarImportFlowDialog(
         ) {
             when (val cur = stage) {
                 ImportStage.Loading -> {
-                    CircularProgressIndicator(
+                    MochiActivityIndicator(
+                        size = 32.dp,
                         color = Color.White,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -683,7 +686,7 @@ fun AvatarImportFlowDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Text(cur.message, color = Color.White, textAlign = TextAlign.Center)
-                        Button(onClick = onCancel) { Text("返回") }
+                        MochiButton(onClick = onCancel) { Text("返回") }
                     }
                 }
 
@@ -760,7 +763,11 @@ private fun AvatarCropStage(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onCancel) { Text("取消", color = Color.White) }
+            MochiButton(
+                onClick = onCancel,
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White)
+            ) { Text("取消", color = Color.White) }
             Spacer(Modifier.weight(1f))
             Text(
                 text = if (media.isAnimated) "裁选动图区域" else "裁选人物区域",
@@ -769,7 +776,11 @@ private fun AvatarCropStage(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { onConfirmRect(RectF(leftN, topN, rightN, bottomN)) }) {
+            MochiButton(
+                onClick = { onConfirmRect(RectF(leftN, topN, rightN, bottomN)) },
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color(0xFF0A84FF))
+            ) {
                 Text("下一步", color = Color(0xFF0A84FF), fontWeight = FontWeight.SemiBold)
             }
         }
@@ -955,7 +966,11 @@ private fun AvatarCropStage(
                 fontSize = 13.sp
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { leftN = 0f; topN = 0f; rightN = 1f; bottomN = 1f }) {
+            MochiButton(
+                onClick = { leftN = 0f; topN = 0f; rightN = 1f; bottomN = 1f },
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White)
+            ) {
                 Text("还原全图", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
             }
         }
@@ -1061,7 +1076,12 @@ private fun MobileSAMCutoutStage(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onCancel, enabled = !isBusy) { Text("取消", color = Color.White) }
+            MochiButton(
+                onClick = onCancel,
+                enabled = !isBusy,
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White)
+            ) { Text("取消", color = Color.White) }
             Spacer(Modifier.weight(1f))
             Text(
                 text = if (isAnimated) "去除背景（动图）" else "去除背景",
@@ -1070,12 +1090,14 @@ private fun MobileSAMCutoutStage(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
-            TextButton(
+            MochiButton(
                 enabled = !isBusy && previewBitmap != null,
+                style = MochiButtonStyle.Text,
+                colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White),
                 onClick = {
-                    val eng = engine ?: return@TextButton
+                    val eng = engine ?: return@MochiButton
                     if (!isAnimated) {
-                        val bmp = previewBitmap ?: return@TextButton
+                        val bmp = previewBitmap ?: return@MochiButton
                         scope.launch {
                             val bytes = withContext(Dispatchers.IO) { AvatarMediaCodec.encodePng(bmp) }
                             onComplete(bytes)
@@ -1214,7 +1236,7 @@ private fun MobileSAMCutoutStage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            CircularProgressIndicator(color = Color.White)
+                            MochiActivityIndicator(size = 32.dp, color = Color.White)
                             if (statusText.isNotEmpty()) {
                                 Text(statusText, color = Color.White, fontSize = 13.sp)
                             }
@@ -1250,17 +1272,17 @@ private fun MobileSAMCutoutStage(
                     val actionsDisabled = isBusy || firstEncoded == null
                     val secondaryBgAlpha = if (isBusy) 0.07f else 0.16f
                     val secondaryTextAlpha = if (isBusy) 0.5f else 1f
-                    Button(
+                    MochiButton(
                         enabled = !actionsDisabled,
                         onClick = { runSmartCutout() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF0A84FF),
-                            contentColor = Color.White,
-                            disabledContainerColor = Color(0xFF0A84FF).copy(alpha = 0.45f),
-                            disabledContentColor = Color.White.copy(alpha = 0.6f)
+                        style = MochiButtonStyle.Filled,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled).copy(
+                            container = Color(0xFF0A84FF),
+                            content = Color.White,
+                            disabledContainer = Color(0xFF0A84FF).copy(alpha = 0.45f),
+                            disabledContent = Color.White.copy(alpha = 0.6f)
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp),
-                        shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
@@ -1334,8 +1356,10 @@ private fun MobileSAMCutoutStage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    TextButton(
+                    MochiButton(
                         enabled = points.isNotEmpty() && !isBusy,
+                        style = MochiButtonStyle.Text,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White),
                         onClick = {
                             val next = points.dropLast(1)
                             points = next
@@ -1348,14 +1372,18 @@ private fun MobileSAMCutoutStage(
                     ) {
                         Text("撤销", color = Color.White.copy(alpha = if (points.isNotEmpty()) 0.92f else 0.4f))
                     }
-                    TextButton(
+                    MochiButton(
                         enabled = !isBusy,
+                        style = MochiButtonStyle.Text,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White),
                         onClick = { runSmartCutout() }
                     ) {
                         Text("重置", color = Color.White.copy(alpha = 0.92f))
                     }
-                    TextButton(
-                        onClick = { isFineTuneMode = false }
+                    MochiButton(
+                        onClick = { isFineTuneMode = false },
+                        style = MochiButtonStyle.Text,
+                        colors = MochiButtonDefaults.colors(MochiButtonStyle.Text).copy(content = Color.White)
                     ) {
                         Text("收起", color = Color.White.copy(alpha = 0.92f))
                     }
@@ -1366,25 +1394,23 @@ private fun MobileSAMCutoutStage(
 
 
     if (showSkipConfirm) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showSkipConfirm = false },
-            title = { Text("跳过抠图") },
-            text = { Text("跳过抠图直接应用的效果会很差，是否确认跳过") },
-            confirmButton = {
-                TextButton(
+            title = "跳过抠图",
+            message = "跳过抠图直接应用的效果会很差，是否确认跳过",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "确认跳过",
+                    role = MochiDialogActionRole.Destructive,
                     onClick = {
                         showSkipConfirm = false
                         applyWithoutCutout()
                     }
-                ) {
-                    Text("确认跳过", color = Color(0xFFFF9500))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSkipConfirm = false }) {
-                    Text("取消")
-                }
-            }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
         )
     }
 }

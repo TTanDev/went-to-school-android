@@ -5,13 +5,13 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.ecard.EcardStore
 import com.ttandev.wenttoschool.shower.ShowerStore
 import com.ttandev.wenttoschool.ui.MainApp
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 class MainActivity : ComponentActivity() {
     private lateinit var academicStore: AcademicStore
@@ -22,8 +22,8 @@ class MainActivity : ComponentActivity() {
     private val widgetActionEvent = mutableStateOf<Pair<Int, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        mochiEnableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         enableHighRefreshRate()
         com.ttandev.wenttoschool.widget.CourseWidgetScheduler.scheduleNext(applicationContext)
         academicStore = AcademicStore(applicationContext)

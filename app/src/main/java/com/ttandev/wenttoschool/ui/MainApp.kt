@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,16 +32,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,15 +56,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import com.ttandev.wenttoschool.BuildConfig
+import com.ttandev.wenttoschool.R
 import com.ttandev.wenttoschool.academic.AcademicStore
 import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.GitHubUpdater
@@ -104,16 +103,29 @@ import com.ttandev.wenttoschool.ui.screens.QuzhiLoginScreen
 import com.ttandev.wenttoschool.ui.screens.ShowerBillsScreen
 import com.ttandev.wenttoschool.ui.screens.ShowerDevicesScreen
 import com.ttandev.wenttoschool.ui.screens.SpendingTrendScreen
+import com.ttandev.wenttoschool.ui.screens.TimetableAppearanceScreen
 import com.ttandev.wenttoschool.ui.screens.TimetableScreen
 import com.ttandev.wenttoschool.ui.screens.VersionScreen
 import com.ttandev.wenttoschool.ui.screens.WidgetGuideBottomSheet
 import com.ttandev.wenttoschool.ui.screens.WidgetSettingsScreen
 import com.ttandev.wenttoschool.widget.WidgetStyleStore
 import java.util.UUID
-import com.ttandev.wenttoschool.ui.theme.LiquidGlassBox
 import com.ttandev.wenttoschool.ui.theme.LocalWtsColors
 import com.ttandev.wenttoschool.ui.theme.WentToSchoolTheme
-import com.ttandev.wenttoschool.ui.theme.WtsToast
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiTabBar
+import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.basic.MochiToastColors
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.Text as MochiText
+import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.theme.MochiTheme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -133,6 +145,7 @@ enum class AppRoute {
     EXAMS,
     ACCOUNT_MANAGEMENT,
     DETAILED_SETTINGS,
+    TIMETABLE_APPEARANCE,
     STUDENT_LEVEL_CARD_SETTINGS,
     WIDGET_SETTINGS,
     HELP_FEEDBACK,
@@ -143,8 +156,6 @@ enum class AppRoute {
     FEATURE_INTRO_DETAIL,
     PRIVACY_NOTICE
 }
-
-private data class TabItem(val title: String, val icon: ImageVector)
 
 private data class NavSnapshot(val depth: Int, val route: AppRoute?, val tab: Int)
 
@@ -163,6 +174,7 @@ fun MainApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val toastState = rememberMochiToastState()
     val silentRefresh = remember { SilentRefreshCoordinator(academicStore, showerStore, ecardStore) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -388,12 +400,18 @@ fun MainApp(
     WentToSchoolTheme(appearance = academicState.appearance) {
         CompositionLocalProvider(LocalMineSearchHighlight provides mineSearchHighlight) {
         val colors = LocalWtsColors.current
-        val backdrop = rememberLayerBackdrop()
-        val tabs = remember {
-            listOf(
-                TabItem("课表", Icons.Rounded.CalendarMonth),
-                TabItem("生活", Icons.Rounded.AutoAwesome),
-                TabItem("我的", Icons.Rounded.AccountCircle)
+        val backdrop = rememberMochiBackdrop()
+        val saveableStateHolder = rememberSaveableStateHolder()
+        val toastSolidMaterials = remember { MochiMaterials() }
+        val tabs = remember(updateState.hasAvailableUpdate) {
+            persistentListOf(
+                MochiTabItem("课表", Icons.Rounded.CalendarMonth),
+                MochiTabItem("生活", Icons.Rounded.AutoAwesome),
+                MochiTabItem(
+                    "我的",
+                    Icons.Rounded.AccountCircle,
+                    badge = if (updateState.hasAvailableUpdate) "" else null
+                )
             )
         }
 
@@ -419,7 +437,7 @@ fun MainApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
+                    .mochiBackdropSource(backdrop)
             ) {
                 AnimatedContent(
                     targetState = navState,
@@ -458,6 +476,8 @@ fun MainApp(
                     label = "iosNavTransition"
                 ) { snap ->
                     val bottomPadding = PaddingValues(bottom = 92.dp)
+                    val stateKey = snap.route?.let { "${snap.depth}:${it.name}" } ?: "tab:${snap.tab}"
+                    saveableStateHolder.SaveableStateProvider(stateKey) {
                     when (snap.route) {
                         AppRoute.JWXT_LOGIN -> JwxtLoginScreen(academicStore, onSuccess = { pop() }, onBack = { pop() })
                         AppRoute.QUZHI_LOGIN -> QuzhiLoginScreen(showerStore, onSuccess = { pop() }, onBack = { pop() })
@@ -471,9 +491,24 @@ fun MainApp(
                             onBack = { pop() }
                         )
                         AppRoute.ECARD_RESET_WEB -> EcardResetPasswordWebScreen(onBack = { pop() })
-                        AppRoute.SHOWER_DEVICES -> ShowerDevicesScreen(showerStore, showerState, onBack = { pop() })
-                        AppRoute.SHOWER_BILLS -> ShowerBillsScreen(showerStore, showerState, onBack = { pop() })
-                        AppRoute.SPENDING_TREND -> SpendingTrendScreen(showerStore, showerState, onBack = { pop() })
+                        AppRoute.SHOWER_DEVICES -> ShowerDevicesScreen(
+                            store = showerStore,
+                            state = showerState,
+                            onBack = { pop() },
+                            onShowToast = { appToast = it }
+                        )
+                        AppRoute.SHOWER_BILLS -> ShowerBillsScreen(
+                            store = showerStore,
+                            state = showerState,
+                            onBack = { pop() },
+                            onShowToast = { appToast = it }
+                        )
+                        AppRoute.SPENDING_TREND -> SpendingTrendScreen(
+                            store = showerStore,
+                            state = showerState,
+                            onBack = { pop() },
+                            onShowToast = { appToast = it }
+                        )
                         AppRoute.ACTIVE_SHOWER -> ActiveShowerScreen(
                             state = showerState,
                             onStop = { scope.launch { showerStore.stopActiveOrder() } },
@@ -482,12 +517,14 @@ fun MainApp(
                         AppRoute.GRADES -> GradesScreen(
                             state = academicState,
                             onRefresh = { scope.launch { academicStore.refreshGrades() } },
-                            onBack = { pop() }
+                            onBack = { pop() },
+                            onShowToast = { appToast = it }
                         )
                         AppRoute.EXAMS -> ExamsScreen(
                             state = academicState,
                             onRefresh = { code -> scope.launch { academicStore.refreshExams(code) } },
-                            onBack = { pop() }
+                            onBack = { pop() },
+                            onShowToast = { appToast = it }
                         )
                         AppRoute.ACCOUNT_MANAGEMENT -> AccountManagementScreen(
                             academicState = academicState,
@@ -510,9 +547,15 @@ fun MainApp(
                             showerState = showerState,
                             ecardState = ecardState,
                             backdrop = backdrop,
+                            onOpenTimetableAppearance = { push(AppRoute.TIMETABLE_APPEARANCE) },
                             onOpenLevelCardSettings = { push(AppRoute.STUDENT_LEVEL_CARD_SETTINGS) },
                             onOpenWidgetSettings = { push(AppRoute.WIDGET_SETTINGS) },
                             onShowToast = { appToast = it },
+                            onBack = { pop() }
+                        )
+                        AppRoute.TIMETABLE_APPEARANCE -> TimetableAppearanceScreen(
+                            academicStore = academicStore,
+                            state = academicState,
                             onBack = { pop() }
                         )
                         AppRoute.STUDENT_LEVEL_CARD_SETTINGS -> StudentLevelCardSettingsScreen(
@@ -609,7 +652,8 @@ fun MainApp(
                                         scrollToElectricityTrigger = lifeScrollToElectricityTrigger,
                                         consumedScrollToElectricityTrigger = consumedElectricityScrollTrigger,
                                         onMarkScrollToElectricityConsumed = { consumedElectricityScrollTrigger = it },
-                                        bottomBarPadding = bottomPadding
+                                        bottomBarPadding = bottomPadding,
+                                        onShowToast = { appToast = it }
                                     )
                                     else -> MineScreen(
                                         academicState = academicState,
@@ -633,192 +677,149 @@ fun MainApp(
                                             }
                                             mineSearchHighlight.focus(anchor)
                                         },
-                                        bottomBarPadding = bottomPadding
+                                        bottomBarPadding = bottomPadding,
+                                        onShowToast = { appToast = it }
                                     )
                                 }
                             }
                         }
                     }
+                    }
                 }
             }
 
-            // 悬浮液态玻璃胶囊底栏
+            // 悬浮液态玻璃胶囊底栏（Mochi）
             if (!hideBottomBar) {
-                LiquidGlassBox(
+                MochiTabBar(
+                    selectedIndex = selectedTab,
+                    onSelect = { index ->
+                        backStack.clear()
+                        selectedTab = index
+                    },
+                    items = tabs,
+                    onReselect = { backStack.clear() },
+                    material = MochiTheme.materials.bar?.copy(adaptive = false),
                     backdrop = backdrop,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(start = 36.dp, end = 36.dp, bottom = 6.dp)
-                        .fillMaxWidth()
-                        .height(62.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        tabs.forEachIndexed { index, item ->
-                            val selected = selectedTab == index
-                            val pillColor = when {
-                                selected && colors.isDark -> Color(0x28FFFFFF)
-                                selected -> Color(0x14000000)
-                                else -> Color.Transparent
-                            }
-                            val tint = if (selected) colors.accentBlue else colors.primaryText
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(54.dp)
-                                    .clip(CircleShape)
-                                    .background(pillColor)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        if (selectedTab == index) {
-                                            backStack.clear()
-                                        } else {
-                                            backStack.clear()
-                                            selectedTab = index
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box {
-                                        Icon(
-                                            imageVector = item.icon,
-                                            contentDescription = item.title,
-                                            tint = tint,
-                                            modifier = Modifier.size(23.dp)
-                                        )
-                                        if (index == 2 && updateState.hasAvailableUpdate) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFFF3B30))
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = item.title,
-                                        color = tint,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                )
             }
 
-            // 顶部轻提示气泡（用水提示与设置提示共用同一个组件，从顶部向下滑出、向上收起）
+            // 顶部轻提示（MochiToastHost）
             val toastMessage = appToast ?: showerState.toastMessage
-            // 收起动画期间 message 已经是 null，必须保留最后一条文案，
-            // 否则 AnimatedVisibility 里的内容直接渲染成空，看起来就是瞬间消失
-            val lastToastMessage = remember { mutableStateOf("") }
-            toastMessage?.let { lastToastMessage.value = it }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = toastMessage != null,
-                enter = slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-                ) { -it - 140 } + fadeIn(tween(160)),
-                // 收起只做向上位移、不淡出：气泡是滑回屏幕上方而不是原地消失
-                exit = slideOutVertically(animationSpec = tween(240)) { -it - 140 },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 12.dp)
-            ) {
-                if (lastToastMessage.value.isNotEmpty()) WtsToast(lastToastMessage.value)
+            LaunchedEffect(toastMessage) {
+                if (toastMessage != null) {
+                    toastState.show(
+                        title = toastMessage,
+                        icon = {
+                            Image(
+                                painter = painterResource(id = R.drawable.app_icon),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                            )
+                        }
+                    )
+                }
+            }
+            val toastContainer = if (colors.isDark) Color(0xFF1C1C1E) else Color.White
+            val toastContent = if (colors.isDark) Color.White else Color.Black
+            MochiMaterialsScope(materials = toastSolidMaterials) {
+                MochiToastHost(
+                    state = toastState,
+                    colors = MochiToastColors(
+                        container = toastContainer,
+                        content = toastContent,
+                        secondary = toastContent.copy(alpha = 0.65f),
+                        glow = if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
+                    )
+                )
             }
         }
 
-        if (showerState.isStarting) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("正在开启设备") },
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(showerState.startingText.ifEmpty { "请稍候…" })
-                    }
-                },
-                confirmButton = {}
-            )
+        MochiDialog(
+            visible = showerState.isStarting,
+            onDismissRequest = {},
+            title = "正在开启设备",
+            actions = persistentListOf(),
+            dismissOnOutsideTap = false,
+            dismissOnBack = false
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MochiActivityIndicator(size = 22.dp)
+                Spacer(Modifier.width(12.dp))
+                MochiText(
+                    text = showerState.startingText.ifEmpty { "请稍候…" },
+                    style = MochiTheme.textStyles.body
+                )
+            }
         }
 
         showerState.bleFallbackDevice?.let { device ->
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { showerStore.dismissBleFallback() },
-                title = { Text("设备不在线") },
-                text = { Text("云端通道无法连接「${device.displayName}」，是否改用手机蓝牙直连开阀？") },
-                confirmButton = {
-                    TextButton(onClick = {
+                title = "设备不在线",
+                message = "云端通道无法连接「${device.displayName}」，是否改用手机蓝牙直连开阀？",
+                actions = persistentListOf(
+                    MochiDialogAction("改用蓝牙开启", MochiDialogActionRole.Primary) {
                         scope.launch { showerStore.startDevice(device, forceBle = true) }
-                    }) { Text("改用蓝牙开启") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showerStore.dismissBleFallback() }) { Text("取消") }
-                }
+                    },
+                    MochiDialogAction("取消", MochiDialogActionRole.Cancel)
+                )
             )
         }
 
         academicState.refreshResultMessage?.let { msg ->
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { academicStore.clearRefreshResult() },
-                title = { Text("教务数据同步结果", fontWeight = FontWeight.Bold) },
-                text = { Text(msg) },
-                confirmButton = {
-                    TextButton(onClick = { academicStore.clearRefreshResult() }) { Text("好") }
-                }
+                title = "教务数据同步结果",
+                message = msg,
+                actions = persistentListOf(
+                    MochiDialogAction("好", MochiDialogActionRole.Primary)
+                )
             )
         }
 
         if (updateState.showPopupOnce && updateState.displayLatestVersion != null) {
             val latestVer = updateState.displayLatestVersion!!
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { GitHubUpdater.markPopupRead(context) },
-                title = { Text("发现新版本 v$latestVer", fontWeight = FontWeight.Bold) },
-                text = { Text("当前版本为 v${BuildConfig.VERSION_NAME}，前往「我的 → 版本」可查看更新详情。") },
-                confirmButton = {
-                    TextButton(onClick = { GitHubUpdater.markPopupRead(context) }) { Text("知道了") }
-                }
+                title = "发现新版本 v$latestVer",
+                message = "当前版本为 v${BuildConfig.VERSION_NAME}，前往「我的 → 版本」可查看更新详情。",
+                actions = persistentListOf(
+                    MochiDialogAction("知道了", MochiDialogActionRole.Primary)
+                )
             )
         }
 
         if (showerState.kickedReason != null) {
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = { showerStore.consumeKickedReason() },
-                title = { Text("趣智校园登录已失效", fontWeight = FontWeight.Bold) },
-                text = { Text("趣智校园账户已在别处登录，请重新登录。") },
-                confirmButton = {
-                    TextButton(onClick = { showerStore.consumeKickedReason() }) { Text("确定") }
-                }
+                title = "趣智校园登录已失效",
+                message = "趣智校园账户已在别处登录，请重新登录。",
+                actions = persistentListOf(
+                    MochiDialogAction("确定", MochiDialogActionRole.Primary)
+                )
             )
         }
 
         val err = showerState.errorMessage ?: academicState.errorMessage
         if (err != null) {
-            AlertDialog(
+            MochiDialog(
+                visible = true,
                 onDismissRequest = {
                     showerStore.clearError()
                     academicStore.clearError()
                 },
-                title = { Text("提示") },
-                text = { Text(err) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showerStore.clearError()
-                        academicStore.clearError()
-                    }) { Text("确定") }
-                }
+                title = "提示",
+                message = err,
+                actions = persistentListOf(
+                    MochiDialogAction("确定", MochiDialogActionRole.Primary)
+                )
             )
         }
 

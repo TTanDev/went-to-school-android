@@ -38,9 +38,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.ttandev.wenttoschool.ui.theme.Text
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -755,7 +757,7 @@ fun StudentLevelCardSettingsScreen(
             .fillMaxSize()
             .background(colors.groupedBackground)
     ) {
-        IosGlassTopBar(title = "学生等级卡", onBack = onBack)
+        IosGlassTopBar(title = DetailedSettingsRegistry.item(DetailedSettingId.LEVEL_CARD).title, onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -764,9 +766,9 @@ fun StudentLevelCardSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             InsetGroupedSection(title = "显示设置") {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("card_toggle", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(LevelCardRegistry.toggle.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = "显示学生等级卡",
+                        title = LevelCardRegistry.toggle.title,
                         showChevron = false,
                         showDivider = false,
                         trailing = {
@@ -783,9 +785,9 @@ fun StudentLevelCardSettingsScreen(
                 title = "自定义人物形象",
                 footer = "选图后将先进入裁选；若图片本身不含透明通道（或非 PNG/GIF/WebP），将自动转换并通过 MobileSAM 交互抠图去除底色。"
             ) {
-                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget("card_avatar", scrollState)) {
+                Box(modifier = Modifier.fillMaxWidth().mineSearchTarget(LevelCardRegistry.avatar.uiAnchor, scrollState)) {
                     InsetGroupedRow(
-                        title = if (hasCustom) "更换人物图片" else "选择人物图片",
+                        title = if (hasCustom) LevelCardRegistry.avatar.title else "选择人物图片",
                         titleColor = colors.accentBlue,
                         showChevron = false,
                         showDivider = hasCustom,
@@ -821,26 +823,24 @@ fun StudentLevelCardSettingsScreen(
     }
 
     if (showResetAvatarDialog) {
-        AlertDialog(
+        MochiDialog(
+            visible = true,
             onDismissRequest = { showResetAvatarDialog = false },
-            title = { Text("恢复默认人物形象") },
-            text = { Text("将清除当前自定义人物图片，恢复为系统默认 3D 学生形象。") },
-            confirmButton = {
-                TextButton(
+            title = "恢复默认人物形象",
+            message = "将清除当前自定义人物图片，恢复为系统默认 3D 学生形象。",
+            dismissOnOutsideTap = true,
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = "恢复默认",
+                    role = MochiDialogActionRole.Destructive,
                     onClick = {
                         showResetAvatarDialog = false
                         StudentCardAvatarStore.reset(context)
                         onShowToast("已恢复默认人物形象")
                     }
-                ) {
-                    Text("恢复默认", color = colors.accentRed)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetAvatarDialog = false }) {
-                    Text("取消")
-                }
-            }
+                ),
+                MochiDialogAction(label = "取消", role = MochiDialogActionRole.Cancel)
+            )
         )
     }
 
