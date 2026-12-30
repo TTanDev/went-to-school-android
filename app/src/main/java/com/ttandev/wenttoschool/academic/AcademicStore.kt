@@ -6,6 +6,7 @@ import com.ttandev.wenttoschool.core.AppLog
 import com.ttandev.wenttoschool.core.SecurePrefs
 import com.ttandev.wenttoschool.widget.CourseGlanceWidget
 import com.ttandev.wenttoschool.widget.CourseMediumGlanceWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -27,6 +31,7 @@ data class AcademicUiState(
     val isRefreshingGrades: Boolean = false,
     val isRefreshingExams: Boolean = false,
     val isRefreshingAll: Boolean = false,
+    val isRefreshingSilently: Boolean = false,
     val refreshResultMessage: String? = null,
     val savedUsername: String = "",
     val silentRefresh: Boolean = true,
@@ -276,9 +281,10 @@ class AcademicStore(private val appContext: Context) {
     suspend fun refreshTimetableSilently() {
         val cur = _state.value
         if (!cur.silentRefresh || cur.savedUsername.isEmpty()) return
-        if (cur.isRefreshingTimetable || cur.isRefreshingAll) return
+        if (cur.isRefreshingTimetable || cur.isRefreshingAll || cur.isRefreshingSilently) return
         val password = savedPassword()
         if (password.isEmpty()) return
+        _state.value = _state.value.copy(isRefreshingSilently = true)
         try {
             val res = client.fetchTimetable(cur.savedUsername, password)
             val overrideDay = firstMondayOverride(res.term)
@@ -300,8 +306,12 @@ class AcademicStore(private val appContext: Context) {
             )
             saveTimetable(timetable, isAuto = overrideDay == null)
             AppLog.i("课表静默刷新完成", "${res.term} · ${res.slots.size} 条课程")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w("课表静默刷新失败", e.message ?: "未知错误")
+        } finally {
+            _state.value = _state.value.copy(isRefreshingSilently = false)
         }
     }
 
@@ -365,52 +375,81 @@ class AcademicStore(private val appContext: Context) {
         _state.value = _state.value.copy(isRefreshingAll = true, refreshResultMessage = null)
         val oldSlots = _state.value.timetable?.slots
         val lines = mutableListOf<String>()
-
-        // 1. 课表及变动对比
-        val r1 = refreshTimetable()
-        if (r1.isSuccess) {
-            val newSlots = _state.value.timetable?.slots.orEmpty()
-            if (oldSlots == null) {
-                lines.add("课表：已导入（共 ${newSlots.size} 条课程）")
-            } else {
-                val oldIds = oldSlots.map { it.id }.toSet()
-                val newIds = newSlots.map { it.id }.toSet()
-                val added = (newIds - oldIds).size
-                val removed = (oldIds - newIds).size
-                if (added == 0 && removed == 0) {
-                    lines.add("课表：已是最新，无变化")
+        var outcome: Result<Unit> = Result.success(Unit)
+        try {
+            // 1. 课表及变动对比
+            val r1 = refreshTimetable()
+            outcome = r1
+            if (r1.isSuccess) {
+                val newSlots = _state.value.timetable?.slots.orEmpty()
+                if (oldSlots == null) {
+                    lines.add("课表：已导入（共 ${newSlots.size} 条课程）")
                 } else {
-                    lines.add("课表：已更新（新增 $added 条，变动/移除 $removed 条）")
+                    val oldIds = oldSlots.map { it.id }.toSet()
+                    val newIds = newSlots.map { it.id }.toSet()
+                    val added = (newIds - oldIds).size
+                    val removed = (oldIds - newIds).size
+                    if (added == 0 && removed == 0) {
+                        lines.add("课表：已是最新，无变化")
+                    } else {
+                        lines.add("课表：已更新（新增 $added 条，变动/移除 $removed 条）")
+                    }
+                }
+            } else {
+                lines.add("课表：刷新失败（${r1.exceptionOrNull()?.message ?: "未知错误"}）")
+            }
+
+            if (r1.isFailure && isConnectivityFailure(r1.exceptionOrNull())) {
+                lines.add("成绩：未刷新（教务系统无法连接）")
+                lines.add("考试：未刷新（教务系统无法连接）")
+            } else {
+                // 2. 学业成绩
+                val r2 = refreshGrades()
+                if (r2.isSuccess) {
+                    val count = _state.value.grades?.allCourses?.size ?: 0
+                    lines.add("成绩：已更新（共 $count 门课程）")
+                } else {
+                    lines.add("成绩：获取失败（${r2.exceptionOrNull()?.message ?: "未知错误"}）")
+                }
+
+                // 3. 考试安排
+                val r3 = refreshExams()
+                if (r3.isSuccess) {
+                    val count = _state.value.exams?.latestTerm?.allEntriesSorted?.size ?: 0
+                    lines.add("考试：已更新（最新学期共 $count 门）")
+                } else {
+                    lines.add("考试：获取失败（${r3.exceptionOrNull()?.message ?: "未知错误"}）")
                 }
             }
-        } else {
-            lines.add("课表：刷新失败（${r1.exceptionOrNull()?.message ?: "未知错误"}）")
-        }
 
-        // 2. 学业成绩
-        val r2 = refreshGrades()
-        if (r2.isSuccess) {
-            val count = _state.value.grades?.allCourses?.size ?: 0
-            lines.add("成绩：已更新（共 $count 门课程）")
-        } else {
-            lines.add("成绩：获取失败（${r2.exceptionOrNull()?.message ?: "未知错误"}）")
+            return outcome
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lines.add("刷新已中断：${e.message ?: "未知错误"}")
+            return Result.failure(e)
+        } finally {
+            _state.value = _state.value.copy(
+                isRefreshingAll = false,
+                isRefreshingTimetable = false,
+                isRefreshingGrades = false,
+                isRefreshingExams = false,
+                errorMessage = null,
+                refreshResultMessage = lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
+            )
         }
+    }
 
-        // 3. 考试安排
-        val r3 = refreshExams()
-        if (r3.isSuccess) {
-            val count = _state.value.exams?.latestTerm?.allEntriesSorted?.size ?: 0
-            lines.add("考试：已更新（最新学期共 $count 门）")
-        } else {
-            lines.add("考试：获取失败（${r3.exceptionOrNull()?.message ?: "未知错误"}）")
+    private fun isConnectivityFailure(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            if (current is ConnectException ||
+                current is SocketTimeoutException ||
+                current is UnknownHostException
+            ) return true
+            current = current.cause
         }
-
-        _state.value = _state.value.copy(
-            isRefreshingAll = false,
-            errorMessage = null,
-            refreshResultMessage = lines.joinToString("\n")
-        )
-        return r1
+        return false
     }
 
     fun logout() {

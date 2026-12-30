@@ -162,6 +162,7 @@ import com.ttandev.wenttoschool.ui.theme.WtsIcons
 private fun AcademicRefreshRow(
     title: String,
     isRefreshing: Boolean,
+    isSilentRefreshing: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = LocalWtsColors.current
@@ -170,8 +171,9 @@ private fun AcademicRefreshRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .clickable(enabled = !isRefreshing, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .clickable(enabled = !isRefreshing && !isSilentRefreshing, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .alpha(if (isRefreshing || isSilentRefreshing) 0.45f else 1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -187,7 +189,7 @@ private fun AcademicRefreshRow(
             }
             Text(
                 text = title,
-                color = colors.accentBlue,
+                color = if (isSilentRefreshing) colors.secondaryText else colors.accentBlue,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1
@@ -270,15 +272,6 @@ fun MineScreen(
 
     val searchMatches = remember(searchQuery) {
         MineSearchIndex.search(searchQuery)
-    }
-
-    var refreshAcademicToastPending by remember { mutableStateOf(false) }
-
-    LaunchedEffect(academicState.isRefreshingAll) {
-        if (!academicState.isRefreshingAll && refreshAcademicToastPending) {
-            refreshAcademicToastPending = false
-            onShowToast("教务数据已刷新")
-        }
     }
 
     fun closeSearchSmoothly() {
@@ -653,23 +646,29 @@ fun MineScreen(
 
                 // 课表与教务（带实时刷新进度与结果反馈弹窗）
                 InsetGroupedSection(title = "课表与教务") {
+                    val academicBusy = academicState.isRefreshingAll ||
+                        academicState.isRefreshingTimetable ||
+                        academicState.isRefreshingGrades ||
+                        academicState.isRefreshingExams
+                    val academicSilentRefreshing = !academicBusy && academicState.isRefreshingSilently
                     AcademicRefreshRow(
-                        title = if (academicState.isRefreshingAll) "正在同步教务数据…" else "刷新教务数据",
-                        isRefreshing = academicState.isRefreshingAll,
-                        onClick = {
-                            refreshAcademicToastPending = true
-                            onRefreshAcademicAll()
-                        }
+                        title = when {
+                            academicBusy -> "正在同步教务数据"
+                            academicSilentRefreshing -> "正在后台更新"
+                            else -> "刷新教务数据"
+                        },
+                        isRefreshing = academicBusy,
+                        isSilentRefreshing = academicSilentRefreshing,
+                        onClick = onRefreshAcademicAll
                     )
                     AcademicTermRow(
                         title = "本学期",
                         value = academicState.timetable?.let { "${it.term} · ${it.totalWeeks} 周" } ?: "未同步",
                         showDivider = true
                     )
-                    InsetGroupedRow(
+                    AcademicTermRow(
                         title = "上次更新",
                         value = updatedText,
-                        showChevron = false,
                         showDivider = false
                     )
                 }
@@ -950,7 +949,7 @@ fun DetailedSettingsScreen(
     val currentMonday = state.timetable?.firstMonday
     val autoMonday = state.autoFirstMonday ?: currentMonday
     val firstMondayValue = when {
-        currentMonday == null -> "未设置"
+        currentMonday == null -> if (state.isLoggedIn) "未设置" else "未登录教务"
         state.isFirstMondayAuto -> "自动"
         else -> currentMonday.format(dateFmt)
     }

@@ -68,7 +68,7 @@ class JwxtClient {
 
     private val client = OkHttpClient.Builder()
         .cookieJar(cookieJar)
-        .connectTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)
         .build()

@@ -1,5 +1,10 @@
 # Changelog (Developer)
 
+## v1.7.1 (versionCode 18) - 2026-12-30
+- **教务刷新稳定性**: `JwxtClient` 连接超时由 25s 调整为 10s；`AcademicStore.refreshAll()` 在课表刷新因连接失败（`ConnectException` / `SocketTimeoutException` / `UnknownHostException` 及 cause 链）时跳过成绩与考试并写入未刷新说明；补齐 `CancellationException` 透传及 `finally` 复位 `isRefreshingAll` / `isRefreshingTimetable` / `isRefreshingGrades` / `isRefreshingExams` / `refreshResultMessage`，修复教务系统不可达时长时间卡在「正在同步教务数据」。
+- **静默刷新状态与刷新行**: `AcademicUiState` 新增 `isRefreshingSilently`，`refreshTimetableSilently()` 全程标记并在 `finally` 清除；我的页刷新行按手动/静默刷新切换「正在同步教务数据」/「正在后台更新」，整行 `alpha(0.45f)` 且不可点击；移除手动刷新完成后冗余 Toast。
+- **我的页与详细设置文案修复**: 「上次更新」改用 `AcademicTermRow` 与「本学期」保持统一字号（标题 16sp / 值 14sp）；未登录教务时「第一周周一」右侧显示「未登录教务」，已登录但未设置仍显示「未设置」。
+
 ## v1.7.0 (versionCode 17) - 2026-12-29
 - **Mochi Compose 0.8.0 组件迁移**: 接入 `mochi-compose` / `mochi-ios` / `mochi-icons`，新增 `MochiCompat.kt` 兼容层；`MainActivity` 改用 `mochiEnableEdgeToEdge()`，全局交互组件迁移至 Mochi（按钮、输入框、弹窗、分段控件、Chip、ActivityIndicator、RefreshIndicator、TabBar、Toast、液态玻璃背景 `rememberMochiBackdrop` / `mochiBackdropSource`），统一各页面视觉与动效；AndroidManifest 增加 `adjustResize`。
 - **课程外观自定义**: 新增 `CourseCustomization` 与 `CourseCustomizationStore`（`course_customizations_json`，按原教室 `roomAliases` 存储并兼容旧版 `roomName`）；新增 `TimetableAppearanceScreen`（课程外观设置页与 `CourseCustomizationSheet` 分页半屏弹窗：备注 / 颜色，圆盘 HSV 调色器 / 7×7 格子调色器，高度自适应且内容超出才可滚动）；课表与桌面小组件同步应用自定义颜色、课名与教室备注，浅色配色自动使用深色文字。
