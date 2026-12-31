@@ -64,6 +64,21 @@ object WtsIcons {
         }
     }
 
+
+    /** 楼房：查空教室（对应 iOS building.2.fill） */
+    val Building: ImageVector by lazy {
+        buildIcon("Building") {
+            addSvg("M17 11V3H7v4H3v14h8v-4h2v4h8V11h-4zM7 19H5v-2h2v2zm0-4H5v-2h2v2zm0-4H5V9h2v2zm4 4H9v-2h2v2zm0-4H9V9h2v2zm0-4H9V5h2v2zm4 8h-2v-2h2v2zm0-4h-2V9h2v2zm0-4h-2V5h2v2zm4 12h-2v-2h2v2zm0-4h-2v-2h2v2z")
+        }
+    }
+
+    /** 历史时钟：历史课表（对应 iOS clock.arrow.circlepath） */
+    val History: ImageVector by lazy {
+        buildIcon("History") {
+            addSvg("M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z")
+        }
+    }
+
     /** 左右分栏：洗刷刷 · 多功能（对应 iOS rectangle.split.2x1.fill） */
     val Split2x1: ImageVector by lazy {
         buildIcon("Split2x1") {

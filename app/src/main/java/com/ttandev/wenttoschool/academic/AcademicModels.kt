@@ -91,6 +91,47 @@ data class Timetable(
     fun slotsInWeek(week: Int): List<ClassSlot> = slots.filter { week in it.weeks }
 }
 
+data class EmptyClassroomRow(
+    val label: String,
+    val occupiedDays: List<Boolean>
+)
+
+data class EmptyClassroomWeek(
+    val week: Int,
+    val rows: List<EmptyClassroomRow>
+)
+
+data class EmptyClassroomRoom(
+    val roomName: String,
+    val roomType: String,
+    val capacity: String,
+    val weeks: List<EmptyClassroomWeek>
+)
+
+data class EmptyClassroomRoomOption(
+    val code: String,
+    val roomNumber: String,
+    val roomName: String,
+    val floor: Int
+) {
+    val id: String get() = code
+}
+
+@Serializable
+data class HistoryTimetable(
+    val termCode: String,
+    val termName: String,
+    val xn: String,
+    val xq: String,
+    val slots: List<ClassSlot>,
+    val updatedAtMillis: Long
+) {
+    val id: String get() = termCode
+    val totalWeeks: Int get() = max(slots.flatMap { it.weeks }.maxOrNull() ?: 16, 16)
+    val maxPeriod: Int get() = max(slots.maxOfOrNull { it.endPeriod } ?: 10, 10)
+    fun slotsInWeek(week: Int): List<ClassSlot> = slots.filter { week in it.weeks }
+}
+
 @Serializable
 data class AcademicGrades(
     val terms: List<GradeTerm>,

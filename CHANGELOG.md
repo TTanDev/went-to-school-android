@@ -1,5 +1,12 @@
 # Changelog (Developer)
 
+## v1.8.0 (versionCode 19) - 2026-12-31
+- **底部 Tab 独立导航栈**: `MainApp` 以 `tabStacks` 取代单一 `backStack`，每个底部 Tab 独立保留子页面栈；切换 Tab 淡入淡出并保持各自栈，再次点击当前 Tab 清空该 Tab 栈回到主页；系统返回键仅弹当前 Tab 栈；`stateKey` 增加 Tab 维度隔离保存状态；深链/搜索/引导跳转按目标 Tab 更新栈。
+- **课表周次自动定位修复**: `TimetableScreen` 按 `term + firstMondayEpochDay` 重建 `PagerState`，`autoWeekKey` 在首次登录/换学期时自动定位当前周并把页码夹紧到 `totalWeeks` 内，修复首次登录停在第一周以及换学期残留旧周次越界的问题；同一学期刷新与切 Tab 保留手动选择。
+- **历史课表**: 新增 `HistoryTimetable` 模型、`JwxtClient.fetchHistoryTerms` / `fetchHistoryTimetable`；`AcademicStore` 持久缓存 `history_terms_json` / `history_timetables_json`，登录期间保留，退出登录/重新登录清空，不参与任何刷新状态机；新增 `HistoryTimetableScreen`（生活 → 学业服务 → 历史课表），支持 `GlassOptionOverlay` 学期菜单、只读课表、左右滑周 `HorizontalPager`、课表式周次浮窗、当前周高亮与只读课程详情。
+- **查空教室**: `JwxtClient` 接入公共查询下拉与 `kbbp/dykb.fjsickkxzcjc_data.jsp`；新增 `EmptyClassroomParser`（按红色单元格解析占用）与 `EmptyClassroomRoomNameParser`（适配标准房号、`—/ - 子号`、全角括号子号、括号备注、无数字场地名，按楼层+主房号+子号排序）；新增 `EmptyClassroomScreen`：`GlassOptionOverlay` 选择校区/楼房（楼房含「请选择楼房」）、点击教室直接查询（无查询按钮、不默认选教室、失败 Toast、结果固定占位避免滚动跳顶）、当天星期蓝字高亮仅当前周生效、左右滑周、悬浮周次弹窗（描边+阴影）、楼层内从左下至右上排列且自动换行、结果区水平 16dp 留白；`WtsIcons` 新增 `Building` / `History` 对齐 iOS 图标；`GlassOptionOverlay` 限制最大高度并支持内部滚动与边界夹紧。
+- **版本号**: 1.8.0 (versionCode 19)。
+
 ## v1.7.1 (versionCode 18) - 2026-12-30
 - **教务刷新稳定性**: `JwxtClient` 连接超时由 25s 调整为 10s；`AcademicStore.refreshAll()` 在课表刷新因连接失败（`ConnectException` / `SocketTimeoutException` / `UnknownHostException` 及 cause 链）时跳过成绩与考试并写入未刷新说明；补齐 `CancellationException` 透传及 `finally` 复位 `isRefreshingAll` / `isRefreshingTimetable` / `isRefreshingGrades` / `isRefreshingExams` / `refreshResultMessage`，修复教务系统不可达时长时间卡在「正在同步教务数据」。
 - **静默刷新状态与刷新行**: `AcademicUiState` 新增 `isRefreshingSilently`，`refreshTimetableSilently()` 全程标记并在 `finally` 清除；我的页刷新行按手动/静默刷新切换「正在同步教务数据」/「正在后台更新」，整行 `alpha(0.45f)` 且不可点击；移除手动刷新完成后冗余 Toast。

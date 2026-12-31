@@ -183,6 +183,203 @@ class JwxtClient {
         )
     }
 
+    // MARK: - 历史课表（学期列表复用考试学期下拉 + 指定学期课表接口）
+
+    suspend fun fetchHistoryTerms(username: String, password: String): List<JwxtDropOption> = withContext(Dispatchers.IO) {
+        ensureLoggedIn(username, password)
+        try {
+            fetchHistoryTermOptionsWithActiveSession()
+        } catch (_: JwxtExamsParser.ParseException.InvalidSession) {
+            login(username, password)
+            fetchHistoryTermOptionsWithActiveSession()
+        }
+    }
+
+    private fun fetchHistoryTermOptionsWithActiveSession(): List<JwxtDropOption> {
+        val data = send(
+            method = "POST",
+            path = "/frame/droplist/getDropLists.action",
+            body = "comboBoxName=Ms_COMMON_FBXNXQ&paramValue=xtdm%3Djw%26zxtdm%3D7%26kgmc%3Dkw_fbksap",
+            referer = "$BASE_URL/",
+            xhr = true
+        )
+        return decodeDropList(data).sortedByDescending { it.code }
+    }
+
+    suspend fun fetchHistoryTimetable(
+        username: String,
+        password: String,
+        termCode: String,
+        termName: String
+    ): HistoryTimetable = withContext(Dispatchers.IO) {
+        ensureLoggedIn(username, password)
+        try {
+            fetchHistoryTimetableWithActiveSession(termCode, termName)
+        } catch (e: JwxtException) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("没有查询到课程") || msg.contains("学期编码格式异常")) throw e
+            login(username, password)
+            fetchHistoryTimetableWithActiveSession(termCode, termName)
+        } catch (_: Exception) {
+            login(username, password)
+            fetchHistoryTimetableWithActiveSession(termCode, termName)
+        }
+    }
+
+    private fun fetchHistoryTimetableWithActiveSession(termCode: String, termName: String): HistoryTimetable {
+        val main = getText("/frame/home/js/SetMainInfo.jsp")
+        val userCode = pick("G_USER_CODE", main).orEmpty()
+        if (userCode.isEmpty()) throw JwxtException("登录态失效，请重试")
+
+        val xn = termCode.take(4)
+        val xq = termCode.drop(4)
+        if (xn.length != 4 || xq.isEmpty()) throw JwxtException("学期编码格式异常：$termCode")
+
+        val params = "xn=$xn&xq=$xq&xh=$userCode"
+        val encoded = urlEncode(Base64.encodeToString(params.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+        val gridData = send(
+            method = "GET",
+            path = "/student/wsxk.xskcb10319.jsp?params=$encoded",
+            referer = "$BASE_URL/student/xkjg.wdkb.jsp"
+        )
+        val parsed = JwxtParser.parse(JwxtGradesParser.decodeHtml(gridData))
+        if (parsed.courses.isEmpty()) throw JwxtException("该学期没有查询到课程")
+        val slots = parsed.courses.map { c ->
+            ClassSlot(c.name, c.teacher, c.room, c.day, c.startPeriod, c.endPeriod, c.weeks)
+        }
+        return HistoryTimetable(
+            termCode = termCode,
+            termName = termName,
+            xn = xn,
+            xq = xq,
+            slots = slots,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+    }
+
+    // MARK: - 查空教室（公共查询 → 分教室查看空闲周次/节次）
+
+    private suspend fun <T> withSessionRetry(
+        username: String,
+        password: String,
+        block: suspend () -> T
+    ): T {
+        ensureLoggedIn(username, password)
+        return try {
+            block()
+        } catch (_: JwxtExamsParser.ParseException.InvalidSession) {
+            login(username, password)
+            block()
+        }
+    }
+
+    private fun fetchEmptyClassroomDropList(
+        comboBoxName: String,
+        paramValue: String = "",
+        isMultiple: Boolean = false
+    ): List<JwxtDropOption> {
+        val fields = mutableListOf(
+            "comboBoxName" to comboBoxName,
+            "paramValue" to paramValue,
+            "isYXB" to "0",
+            "isCDDW" to "0",
+            "isSXQ" to "0",
+            "isDJKSLB" to "0",
+            "isZY" to "0"
+        )
+        if (isMultiple) fields.add("isMultiple" to "2")
+        val body = fields.joinToString("&") { "${urlEncode(it.first)}=${urlEncode(it.second)}" }
+        val data = send(
+            method = "POST",
+            path = "/frame/droplist/getDropLists.action",
+            body = body,
+            referer = "$BASE_URL/",
+            xhr = true
+        )
+        return decodeDropList(data)
+    }
+
+    suspend fun fetchEmptyClassroomTerms(username: String, password: String): List<JwxtDropOption> = withContext(Dispatchers.IO) {
+        withSessionRetry(username, password) {
+            fetchEmptyClassroomDropList("Ms_KBBP_FBXQLLJXAP")
+        }
+    }
+
+    suspend fun fetchEmptyClassroomCampuses(username: String, password: String): List<JwxtDropOption> = withContext(Dispatchers.IO) {
+        withSessionRetry(username, password) {
+            fetchEmptyClassroomDropList("MsSchoolArea")
+        }
+    }
+
+    suspend fun fetchEmptyClassroomBuildings(
+        username: String,
+        password: String,
+        campusCode: String
+    ): List<JwxtDropOption> = withContext(Dispatchers.IO) {
+        withSessionRetry(username, password) {
+            fetchEmptyClassroomDropList("MsSchoolArea_LF", "ssxq=$campusCode", isMultiple = true)
+        }
+    }
+
+    suspend fun fetchEmptyClassroomRooms(
+        username: String,
+        password: String,
+        campusCode: String,
+        buildingCode: String
+    ): List<JwxtDropOption> = withContext(Dispatchers.IO) {
+        withSessionRetry(username, password) {
+            fetchEmptyClassroomDropList(
+                "MsSchoolArea_LF_JS",
+                "ssxq=$campusCode&ssjzw_m=$buildingCode",
+                isMultiple = true
+            )
+        }
+    }
+
+    suspend fun fetchEmptyClassroomSchedule(
+        username: String,
+        password: String,
+        termCode: String,
+        campusCode: String,
+        buildingCode: String,
+        roomCode: String
+    ): EmptyClassroomRoom = withContext(Dispatchers.IO) {
+        withSessionRetry(username, password) {
+            val parts = termCode.split(",", limit = 2)
+            val xn = parts.getOrNull(0)?.trim().orEmpty()
+            val xq = parts.getOrNull(1)?.trim() ?: "0"
+            val year = xn.toIntOrNull() ?: throw JwxtException("学期编码格式异常：$termCode")
+            val fields = listOf(
+                "xn" to xn,
+                "xn1" to (year + 1).toString(),
+                "_xq" to if (xq == "0") "第一学期" else "第二学期",
+                "xq_m" to xq,
+                "xqskzs" to "18",
+                "selXQ" to campusCode,
+                "selLF" to buildingCode,
+                "selJSI" to roomCode,
+                "selJSLX" to "",
+                "txtZC" to "",
+                "jslx" to "",
+                "lowlimit" to "",
+                "rad_jc" to "0"
+            )
+            val body = fields.joinToString("&") { "${urlEncode(it.first)}=${urlEncode(it.second)}" }
+            val data = send(
+                method = "POST",
+                path = "/kbbp/dykb.fjsickkxzcjc_data.jsp",
+                body = body,
+                referer = "$BASE_URL/kbbp/dykb.fjsickkxzcjc.html?menucode=SB12&bqflag=1",
+                xhr = true
+            )
+            val html = JwxtGradesParser.decodeHtml(data)
+            if (html.contains("cas/login.action") || html.contains("无效访问请求")) {
+                throw JwxtExamsParser.ParseException.InvalidSession()
+            }
+            EmptyClassroomParser.parse(html)
+        }
+    }
+
     /** 复用当前教务 Cookie 拉取学籍基本信息（入学时间 / 性别 / 出生日期），异常时静默兜底 */
     private fun fetchStudentBaseInfoWithActiveSession(): Triple<String?, String?, String?> {
         return try {

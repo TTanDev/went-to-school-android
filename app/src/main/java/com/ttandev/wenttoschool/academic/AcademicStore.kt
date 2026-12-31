@@ -52,6 +52,15 @@ class AcademicStore(private val appContext: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val client = JwxtClient()
     private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var historyTermsCache: List<JwxtDropOption>? =
+        prefs.getString("history_terms_json", null)?.let {
+            runCatching { json.decodeFromString<List<JwxtDropOption>>(it) }.getOrNull()
+        }
+    private val historyTimetableCache = java.util.concurrent.ConcurrentHashMap<String, HistoryTimetable>().apply {
+        prefs.getString("history_timetables_json", null)?.let { raw ->
+            runCatching { json.decodeFromString<Map<String, HistoryTimetable>>(raw) }.getOrNull()?.let(::putAll)
+        }
+    }
 
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<AcademicUiState> = _state.asStateFlow()
@@ -263,6 +272,7 @@ class AcademicStore(private val appContext: Context) {
                 birthday = res.birthday ?: if (sameStudent) prev?.birthday else null
             )
             saveTimetable(timetable, isAuto = overrideDay == null)
+            clearHistoryTimetableCache()
             _state.value = _state.value.copy(savedUsername = u, isRefreshingTimetable = false)
             AppLog.i("教务课表同步成功", "${res.term} · ${res.slots.size} 条课程")
             Result.success(Unit)
@@ -440,6 +450,41 @@ class AcademicStore(private val appContext: Context) {
         }
     }
 
+    suspend fun fetchHistoryTimetableTerms(): Result<List<JwxtDropOption>> {
+        historyTermsCache?.let { return Result.success(it) }
+        val username = _state.value.savedUsername
+        val password = savedPassword()
+        if (username.isEmpty() || password.isEmpty()) {
+            return Result.failure(JwxtException("请先登录教务账号"))
+        }
+        return runCatching { client.fetchHistoryTerms(username, password) }
+            .onSuccess {
+                historyTermsCache = it
+                prefs.edit().putString("history_terms_json", json.encodeToString(it)).apply()
+            }
+            .onFailure { AppLog.w("历史学期列表获取失败", it.message ?: "未知错误") }
+    }
+
+    suspend fun fetchHistoryTimetable(termCode: String, termName: String): Result<HistoryTimetable> {
+        historyTimetableCache[termCode]?.let { return Result.success(it) }
+        val username = _state.value.savedUsername
+        val password = savedPassword()
+        if (username.isEmpty() || password.isEmpty()) {
+            return Result.failure(JwxtException("请先登录教务账号"))
+        }
+        return runCatching { client.fetchHistoryTimetable(username, password, termCode, termName) }
+            .onSuccess {
+                historyTimetableCache[termCode] = it
+                prefs.edit()
+                    .putString(
+                        "history_timetables_json",
+                        json.encodeToString<Map<String, HistoryTimetable>>(historyTimetableCache.toMap())
+                    )
+                    .apply()
+            }
+            .onFailure { AppLog.w("历史课表获取失败", "${termName}：${it.message ?: "未知错误"}") }
+    }
+
     private fun isConnectivityFailure(error: Throwable?): Boolean {
         var current = error
         while (current != null) {
@@ -452,8 +497,50 @@ class AcademicStore(private val appContext: Context) {
         return false
     }
 
+    private suspend fun <T> emptyClassroomCall(block: suspend (String, String) -> T): Result<T> {
+        val username = _state.value.savedUsername
+        val password = savedPassword()
+        if (username.isEmpty() || password.isEmpty()) {
+            return Result.failure(JwxtException("请先登录教务账号"))
+        }
+        return runCatching { block(username, password) }
+            .onFailure { AppLog.w("空教室查询失败", it.message ?: "未知错误") }
+    }
+
+    suspend fun fetchEmptyClassroomTerms(): Result<List<JwxtDropOption>> =
+        emptyClassroomCall { u, p -> client.fetchEmptyClassroomTerms(u, p) }
+
+    suspend fun fetchEmptyClassroomCampuses(): Result<List<JwxtDropOption>> =
+        emptyClassroomCall { u, p -> client.fetchEmptyClassroomCampuses(u, p) }
+
+    suspend fun fetchEmptyClassroomBuildings(campusCode: String): Result<List<JwxtDropOption>> =
+        emptyClassroomCall { u, p -> client.fetchEmptyClassroomBuildings(u, p, campusCode) }
+
+    suspend fun fetchEmptyClassroomRooms(campusCode: String, buildingCode: String): Result<List<JwxtDropOption>> =
+        emptyClassroomCall { u, p -> client.fetchEmptyClassroomRooms(u, p, campusCode, buildingCode) }
+
+    suspend fun fetchEmptyClassroomSchedule(
+        termCode: String,
+        campusCode: String,
+        buildingCode: String,
+        roomCode: String
+    ): Result<EmptyClassroomRoom> =
+        emptyClassroomCall { u, p ->
+            client.fetchEmptyClassroomSchedule(u, p, termCode, campusCode, buildingCode, roomCode)
+        }
+
+    private fun clearHistoryTimetableCache() {
+        historyTermsCache = null
+        historyTimetableCache.clear()
+        prefs.edit()
+            .remove("history_terms_json")
+            .remove("history_timetables_json")
+            .apply()
+    }
+
     fun logout() {
         client.resetSession()
+        clearHistoryTimetableCache()
         secure.putSecret("jwxt_user", null)
         secure.putSecret("jwxt_pass", null)
         prefs.edit()

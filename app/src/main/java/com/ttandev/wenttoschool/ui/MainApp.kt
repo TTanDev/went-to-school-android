@@ -87,10 +87,12 @@ import com.ttandev.wenttoschool.ui.screens.DetailedSettingsScreen
 import com.ttandev.wenttoschool.ui.screens.StudentLevelCardSettingsScreen
 import com.ttandev.wenttoschool.ui.screens.EcardLoginScreen
 import com.ttandev.wenttoschool.ui.screens.EcardResetPasswordWebScreen
+import com.ttandev.wenttoschool.ui.screens.EmptyClassroomScreen
 import com.ttandev.wenttoschool.ui.screens.ExamsScreen
 import com.ttandev.wenttoschool.ui.screens.FeatureIntroDetailScreen
 import com.ttandev.wenttoschool.ui.screens.FeatureIntroListScreen
 import com.ttandev.wenttoschool.ui.screens.GradesScreen
+import com.ttandev.wenttoschool.ui.screens.HistoryTimetableScreen
 import com.ttandev.wenttoschool.ui.screens.HelpFeedbackScreen
 import com.ttandev.wenttoschool.ui.screens.JwxtLoginScreen
 import com.ttandev.wenttoschool.ui.screens.LifeScreen
@@ -143,6 +145,8 @@ enum class AppRoute {
     ACTIVE_SHOWER,
     GRADES,
     EXAMS,
+    EMPTY_CLASSROOM,
+    HISTORY_TIMETABLE,
     ACCOUNT_MANAGEMENT,
     DETAILED_SETTINGS,
     TIMETABLE_APPEARANCE,
@@ -187,8 +191,42 @@ fun MainApp(
     var greetingBirthdayStudentNo by remember { mutableStateOf<String?>(null) }
     var selectedReleaseItem by remember { mutableStateOf<ReleaseHistoryItem?>(null) }
     var launchSessionToken by remember { mutableStateOf(UUID.randomUUID().toString()) }
-    val backStack = remember { mutableStateListOf<AppRoute>() }
+    // 每个底部 Tab 独立保留导航栈，切走再切回时恢复之前的子页面
+    var tabStacks by remember { mutableStateOf(List(3) { emptyList<AppRoute>() }) }
     val mineSearchHighlight = remember { MineSearchHighlightController() }
+
+    fun stackOf(tab: Int): List<AppRoute> =
+        tabStacks.getOrElse(tab) { emptyList() }
+
+    fun currentStack(): List<AppRoute> = stackOf(selectedTab)
+
+    fun updateStack(tab: Int, stack: List<AppRoute>) {
+        if (tab !in tabStacks.indices) return
+        tabStacks = tabStacks.toMutableList().also { it[tab] = stack }
+    }
+
+    fun clearStack(tab: Int) {
+        updateStack(tab, emptyList())
+    }
+
+    fun pushOn(tab: Int, route: AppRoute) {
+        val stack = stackOf(tab)
+        if (stack.lastOrNull() != route) {
+            updateStack(tab, stack + route)
+        }
+    }
+
+    fun push(route: AppRoute) {
+        pushOn(selectedTab, route)
+    }
+
+    fun pop() {
+        val tab = selectedTab
+        val stack = stackOf(tab)
+        if (stack.isNotEmpty()) {
+            updateStack(tab, stack.dropLast(1))
+        }
+    }
 
     val hasWidgetGuideMilestone = academicState.isLoggedIn ||
         showerState.isLoggedIn ||
@@ -198,7 +236,7 @@ fun MainApp(
     fun checkWidgetGuideIfNeeded() {
         if (showWidgetGuide) return
         // 正在全屏用水，或已有挤号/版本更新/错误等弹窗时不撞车，顺延到下次打开再检查
-        val hasConflict = backStack.lastOrNull() == AppRoute.ACTIVE_SHOWER ||
+        val hasConflict = currentStack().lastOrNull() == AppRoute.ACTIVE_SHOWER ||
             (updateState.showPopupOnce && updateState.displayLatestVersion != null) ||
             showerState.kickedReason != null ||
             showerState.isStarting ||
@@ -218,7 +256,7 @@ fun MainApp(
     /** 生日祝福与节日提醒共用一个判定入口；节日不依赖学籍，未登录也要判定 */
     fun checkGreetingIfNeeded() {
         if (greetingPrompt != null) return
-        if (backStack.lastOrNull() == AppRoute.ACTIVE_SHOWER) return
+        if (currentStack().lastOrNull() == AppRoute.ACTIVE_SHOWER) return
         val tt = academicState.timetable
         if (tt != null) {
             val birthday = GreetingPromptStore.birthdayPromptIfNeeded(context, tt.studentNo, tt.studentName, tt.birthday)
@@ -248,21 +286,13 @@ fun MainApp(
         }
     }
 
-    fun push(route: AppRoute) {
-        if (backStack.lastOrNull() != route) backStack.add(route)
-    }
-
-    fun pop() {
-        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
-    }
-
     /** 「登录缴费一卡通系统」入口：落在登录查询分页，不受上次停留在哪个分页影响；不改当前查询方式 */
     fun openEcardLogin() {
         ecardInitialMode = EcardQueryMode.LOGIN
         push(AppRoute.ECARD_LOGIN)
     }
 
-    BackHandler(enabled = backStack.isNotEmpty()) { pop() }
+    BackHandler(enabled = currentStack().isNotEmpty()) { pop() }
 
     LaunchedEffect(openActiveShowerTrigger) {
         if (openActiveShowerTrigger > 0 && showerState.activeOrder != null) {
@@ -274,40 +304,40 @@ fun MainApp(
         val action = widgetActionEvent?.second ?: return@LaunchedEffect
         when (action) {
             "open_timetable" -> {
-                backStack.clear()
+                clearStack(0)
                 selectedTab = 0
             }
             "open_life" -> {
-                backStack.clear()
+                clearStack(1)
                 selectedTab = 1
             }
             "open_life_electricity" -> {
-                backStack.clear()
+                clearStack(1)
                 selectedTab = 1
                 lifeScrollToElectricityTrigger++
             }
             "open_shower_devices" -> {
-                backStack.clear()
+                clearStack(1)
                 selectedTab = 1
                 if (showerState.isLoggedIn) {
-                    push(AppRoute.SHOWER_DEVICES)
+                    pushOn(1, AppRoute.SHOWER_DEVICES)
                 }
             }
             "open_shower_bills" -> {
-                backStack.clear()
+                clearStack(1)
                 selectedTab = 1
                 if (showerState.isLoggedIn) {
-                    push(AppRoute.SHOWER_BILLS)
+                    pushOn(1, AppRoute.SHOWER_BILLS)
                 }
             }
             "quick_start_shower" -> {
-                backStack.clear()
+                clearStack(1)
                 selectedTab = 1
                 if (showerState.isLoggedIn) {
                     if (showerState.activeOrder != null) {
-                        push(AppRoute.ACTIVE_SHOWER)
+                        pushOn(1, AppRoute.ACTIVE_SHOWER)
                     } else {
-                        push(AppRoute.SHOWER_DEVICES)
+                        pushOn(1, AppRoute.SHOWER_DEVICES)
                         launch { showerStore.quickStartFromWidget() }
                     }
                 }
@@ -372,7 +402,7 @@ fun MainApp(
     }
 
     LaunchedEffect(showerState.activeOrder?.startedAtMillis) {
-        if (showerState.activeOrder != null && backStack.lastOrNull() == AppRoute.SHOWER_DEVICES) {
+        if (showerState.activeOrder != null && currentStack().lastOrNull() == AppRoute.SHOWER_DEVICES) {
             pop()
             push(AppRoute.ACTIVE_SHOWER)
         }
@@ -415,9 +445,10 @@ fun MainApp(
             )
         }
 
+        val activeStack = tabStacks.getOrElse(selectedTab) { emptyList() }
         val navState = NavSnapshot(
-            depth = backStack.size,
-            route = backStack.lastOrNull(),
+            depth = activeStack.size,
+            route = activeStack.lastOrNull(),
             tab = selectedTab
         )
         val hideBottomBar = navState.route in setOf(
@@ -443,6 +474,10 @@ fun MainApp(
                     targetState = navState,
                     transitionSpec = {
                         when {
+                            targetState.tab != initialState.tab -> {
+                                // Tab 切换：干净快速淡入淡出
+                                fadeIn(tween(160)) togetherWith fadeOut(tween(140))
+                            }
                             targetState.depth > initialState.depth -> {
                                 // Push：新页面从右侧滑入，旧页面轻微左移视差淡出
                                 (slideInHorizontally(
@@ -476,7 +511,7 @@ fun MainApp(
                     label = "iosNavTransition"
                 ) { snap ->
                     val bottomPadding = PaddingValues(bottom = 92.dp)
-                    val stateKey = snap.route?.let { "${snap.depth}:${it.name}" } ?: "tab:${snap.tab}"
+                    val stateKey = snap.route?.let { "${snap.tab}:${snap.depth}:${it.name}" } ?: "tab:${snap.tab}"
                     saveableStateHolder.SaveableStateProvider(stateKey) {
                     when (snap.route) {
                         AppRoute.JWXT_LOGIN -> JwxtLoginScreen(academicStore, onSuccess = { pop() }, onBack = { pop() })
@@ -525,6 +560,21 @@ fun MainApp(
                             onRefresh = { code -> scope.launch { academicStore.refreshExams(code) } },
                             onBack = { pop() },
                             onShowToast = { appToast = it }
+                        )
+                        AppRoute.EMPTY_CLASSROOM -> EmptyClassroomScreen(
+                            store = academicStore,
+                            state = academicState,
+                            onOpenLogin = { push(AppRoute.JWXT_LOGIN) },
+                            onShowToast = { appToast = it },
+                            onBack = { pop() },
+                            bottomBarPadding = bottomPadding
+                        )
+                        AppRoute.HISTORY_TIMETABLE -> HistoryTimetableScreen(
+                            store = academicStore,
+                            state = academicState,
+                            onOpenLogin = { push(AppRoute.JWXT_LOGIN) },
+                            onBack = { pop() },
+                            bottomBarPadding = bottomPadding
                         )
                         AppRoute.ACCOUNT_MANAGEMENT -> AccountManagementScreen(
                             academicState = academicState,
@@ -647,6 +697,8 @@ fun MainApp(
                                         onOpenExams = {
                                             if (academicState.isLoggedIn) push(AppRoute.EXAMS) else push(AppRoute.JWXT_LOGIN)
                                         },
+                                        onOpenEmptyClassroom = { push(AppRoute.EMPTY_CLASSROOM) },
+                                        onOpenHistoryTimetable = { push(AppRoute.HISTORY_TIMETABLE) },
                                         onOpenActiveShower = { push(AppRoute.ACTIVE_SHOWER) },
                                         onStopShower = { scope.launch { showerStore.stopActiveOrder() } },
                                         scrollToElectricityTrigger = lifeScrollToElectricityTrigger,
@@ -668,13 +720,14 @@ fun MainApp(
                                         onOpenHelpFeedback = { push(AppRoute.HELP_FEEDBACK) },
                                         onOpenVersion = { push(AppRoute.VERSION) },
                                         onNavigateFromSearch = { routes, anchor ->
-                                            backStack.clear()
+                                            val stack = mutableListOf<AppRoute>()
                                             routes.forEach { route ->
                                                 if (route == AppRoute.ECARD_LOGIN) {
                                                     ecardInitialMode = null
                                                 }
-                                                backStack.add(route)
+                                                stack.add(route)
                                             }
+                                            updateStack(selectedTab, stack)
                                             mineSearchHighlight.focus(anchor)
                                         },
                                         bottomBarPadding = bottomPadding,
@@ -693,11 +746,14 @@ fun MainApp(
                 MochiTabBar(
                     selectedIndex = selectedTab,
                     onSelect = { index ->
-                        backStack.clear()
-                        selectedTab = index
+                        if (index == selectedTab) {
+                            clearStack(index)
+                        } else {
+                            selectedTab = index
+                        }
                     },
                     items = tabs,
-                    onReselect = { backStack.clear() },
+                    onReselect = { index -> clearStack(index) },
                     material = MochiTheme.materials.bar?.copy(adaptive = false),
                     backdrop = backdrop,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
@@ -849,10 +905,11 @@ fun MainApp(
                 onGoAdd = {
                     WidgetStyleStore.markGuideSnoozed(context)
                     showWidgetGuide = false
+                    updateStack(
+                        2,
+                        listOf(AppRoute.DETAILED_SETTINGS, AppRoute.WIDGET_SETTINGS)
+                    )
                     selectedTab = 2
-                    backStack.clear()
-                    backStack.add(AppRoute.DETAILED_SETTINGS)
-                    backStack.add(AppRoute.WIDGET_SETTINGS)
                 },
                 onNeverRemind = {
                     WidgetStyleStore.markGuideSeen(context)

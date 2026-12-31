@@ -36,10 +36,13 @@ import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import com.ttandev.wenttoschool.ui.theme.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,13 +121,43 @@ fun TimetableScreen(
     val currentWeek = remember(timetable) {
         timetable?.weekOf(today)?.coerceIn(1, timetable.totalWeeks) ?: 1
     }
-    val totalWeeks = timetable?.totalWeeks ?: 16
-    val pagerState = rememberPagerState(
-        initialPage = (currentWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0)),
-        pageCount = { totalWeeks }
-    )
+    val totalWeeks = (timetable?.totalWeeks ?: 16).coerceAtLeast(1)
+    // 首次登录或切换学期时重建 PagerState，让 initialPage 取新的当前周；
+    // 同一学期内保留用户手动选择的周次，切 Tab 回来也能恢复
+    val pagerState = key(timetable?.term, timetable?.firstMondayEpochDay) {
+        rememberPagerState(
+            initialPage = (currentWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0)),
+            pageCount = { totalWeeks }
+        )
+    }
     val scope = rememberCoroutineScope()
-    val selectedWeek = pagerState.currentPage + 1
+    val selectedWeek = (pagerState.currentPage + 1).coerceIn(1, totalWeeks)
+    var autoWeekKey by rememberSaveable { mutableStateOf("") }
+
+    // 首次登录或换学期时自动跳到当前周；同一学期内普通刷新、切 Tab 不覆盖手动选择
+    LaunchedEffect(timetable?.term, timetable?.firstMondayEpochDay) {
+        if (timetable == null) {
+            autoWeekKey = ""
+            return@LaunchedEffect
+        }
+        val key = "${timetable.term}|${timetable.firstMondayEpochDay}"
+        if (key != autoWeekKey) {
+            autoWeekKey = key
+            val target = (currentWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != target) {
+                pagerState.scrollToPage(target)
+            }
+        }
+    }
+
+    // 同一学期课表刷新后总周数变少时，避免停留在不存在的周次
+    LaunchedEffect(timetable?.term, timetable?.firstMondayEpochDay, totalWeeks) {
+        if (timetable == null) return@LaunchedEffect
+        val maxPage = (totalWeeks - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > maxPage) {
+            pagerState.scrollToPage(maxPage)
+        }
+    }
     var weekMenuExpanded by remember { mutableStateOf(false) }
     var inspectedSlot by remember { mutableStateOf<ClassSlot?>(null) }
 

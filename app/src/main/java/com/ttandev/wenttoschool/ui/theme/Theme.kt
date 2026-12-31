@@ -13,6 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -446,8 +449,15 @@ fun GlassOptionOverlay(
         val endGapPx = with(density) { 20.dp.roundToPx() }
         val gapPx = with(density) { 8.dp.roundToPx() }
         val belowOffsetPx = with(density) { 52.dp.roundToPx() }
-        val estimatedHeightPx = with(density) { (options.size * 44 + 12).dp.roundToPx() }
         val containerHeightPx = rootBounds.height.roundToInt()
+        val maxMenuHeight = minOf(
+            360.dp,
+            (with(density) { rootBounds.height.toDp() } - 24.dp).coerceAtLeast(180.dp)
+        )
+        val estimatedHeightPx = minOf(
+            with(density) { (options.size * 44 + 12).dp.roundToPx() },
+            with(density) { maxMenuHeight.roundToPx() }
+        )
         var measuredHeightPx by remember(options.size) { mutableIntStateOf(0) }
 
         AnimatedVisibility(
@@ -470,7 +480,9 @@ fun GlassOptionOverlay(
                     val x = (anchorRight - endGapPx - bubbleWidthPx).toInt()
                     val belowY = anchorTop + belowOffsetPx
                     val fitsBelow = belowY + h <= containerHeightPx - gapPx
-                    val y = (if (fitsBelow) belowY else anchorTop - h - gapPx).toInt().coerceAtLeast(gapPx)
+                    val rawY = if (fitsBelow) belowY else anchorTop - h - gapPx
+                    val maxY = (containerHeightPx - h - gapPx).coerceAtLeast(gapPx)
+                    val y = rawY.toInt().coerceIn(gapPx, maxY)
                     IntOffset(x, y)
                 }
                 .onSizeChanged { measuredHeightPx = it.height }
@@ -480,7 +492,12 @@ fun GlassOptionOverlay(
                 cornerRadius = 18.dp,
                 modifier = Modifier.width(184.dp)
             ) {
-                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = maxMenuHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp)
+                ) {
                     options.forEachIndexed { idx, label ->
                         val selected = idx == selectedIndex
                         Row(

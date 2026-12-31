@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import com.ttandev.wenttoschool.ui.theme.Text
+import com.ttandev.wenttoschool.ui.theme.WtsIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,6 +120,8 @@ fun LifeScreen(
     onUpdateEcardRoom: (String) -> Unit,
     onOpenGrades: () -> Unit,
     onOpenExams: () -> Unit,
+    onOpenEmptyClassroom: () -> Unit,
+    onOpenHistoryTimetable: () -> Unit,
     onOpenActiveShower: () -> Unit,
     onStopShower: () -> Unit,
     scrollToElectricityTrigger: Int = 0,
@@ -553,8 +557,26 @@ fun LifeScreen(
                 icon = Icons.AutoMirrored.Rounded.Assignment,
                 iconTint = colors.accentOrange,
                 iconInSoftTile = true,
-                showDivider = false,
+                showDivider = true,
                 onClick = onOpenExams
+            )
+            InsetGroupedRow(
+                title = "查空教室",
+                subtitle = "按校区、楼房、教室查看空闲节次",
+                icon = WtsIcons.Building,
+                iconTint = colors.accentGreen,
+                iconInSoftTile = true,
+                showDivider = true,
+                onClick = onOpenEmptyClassroom
+            )
+            InsetGroupedRow(
+                title = "历史课表",
+                subtitle = if (academicState.isLoggedIn) "查询以往学期课表" else "登录教务账号后可查询历史课表",
+                icon = WtsIcons.History,
+                iconTint = colors.accentBlue,
+                iconInSoftTile = true,
+                showDivider = false,
+                onClick = onOpenHistoryTimetable
             )
         }
         }

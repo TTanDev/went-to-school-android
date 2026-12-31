@@ -21,8 +21,8 @@ android {
     applicationId = "com.ttandev.wenttoschool"
     minSdk = 29
     targetSdk = 36
-    versionCode = 18
-    versionName = "1.7.1"
+    versionCode = 19
+    versionName = "1.8.0"
     // 真实手机只有 ARM64，去掉 32 位与 x86 原生库可大幅缩小 APK
     ndk {
       abiFilters += listOf("arm64-v8a")
